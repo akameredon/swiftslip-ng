@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftSlip NG</title>
+<meta name="claude:search" content="SwiftSlip NG is a very simple receipt, waybill and sales ledger app for market traders in Nigeria. A trader sets up a shop once, types what a customer bought, and sends a clear picture receipt on WhatsApp. It also has a 30-day streak, a lucky spin wheel, raffle tickets and a partner portal for field agents. Works offline like an installable phone app.">
+<meta name="theme-color" content="#0b7a3e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Plan: green market-stall palette, gold for the one main action, big type for low-vision traders. Layout: one column, bottom tabs. */
+:root{--ink:#10201a;--bg:#eef4f0;--card:#ffffff;--line:#c3d1c8;--green:#0b7a3e;--green-d:#06552b;--gold:#ffc20e;--red:#b3261e;--mute:#40554b;--chip:#dff0e5;--font:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#eef6f1;--bg:#0d1612;--card:#16241d;--line:#2d4438;--green:#2fb36a;--green-d:#1f8a50;--red:#ff8a80;--mute:#a9c0b3;--chip:#1c3328;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#eef6f1;--bg:#0d1612;--card:#16241d;--line:#2d4438;--green:#2fb36a;--green-d:#1f8a50;--red:#ff8a80;--mute:#a9c0b3;--chip:#1c3328;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:18px;line-height:1.45;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{max-width:560px;margin:0 auto;padding:12px 16px 24px;padding-top:calc(12px + env(safe-area-inset-top))}
+h1{font-size:28px;line-height:1.2;margin:8px 0 14px;text-wrap:balance}
+h2{font-size:22px;margin:20px 0 8px;text-wrap:balance}
+p{margin:6px 0}
+label{display:block;font-weight:700;margin:14px 0 6px}
+input,select,textarea{width:100%;min-height:52px;font:inherit;font-size:19px;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px 14px}
+input:focus,select:focus,button:focus-visible,a:focus-visible,textarea:focus{outline:4px solid var(--gold);outline-offset:1px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:12px 18px;border:0;border-radius:14px;background:var(--green);color:#fff;font:inherit;font-weight:800;font-size:20px;text-align:center;text-decoration:none;cursor:pointer;margin-top:12px}
+.btn:active{transform:scale(.98)}
+.btn.gold{background:var(--gold);color:#1b1500}
+.btn.alt{background:var(--card);color:var(--green);border:2px solid var(--green)}
+.btn.red{background:var(--red);color:#fff}
+.btn.big{min-height:72px;font-size:23px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:12px 0}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.chip{display:inline-block;background:var(--chip);color:var(--green-d);border-radius:99px;padding:4px 12px;font-weight:700;font-size:16px}
+:root[data-theme="dark"] .chip,:root:not([data-theme="light"]) .chip{color:var(--ink)}
+.mute{color:var(--mute);font-size:16px}
+.back{background:none;border:0;color:var(--green);font:inherit;font-weight:800;font-size:19px;min-height:48px;padding:0;cursor:pointer}
+#shopbar .badge{background:var(--green);color:#fff;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+#shopbar .badge b{font-size:22px;display:block;line-height:1.2}
+#shopbar .badge small{font-size:16px;opacity:.92}
+#shopbar .edit{background:#fff;color:var(--green-d);border:0;border-radius:12px;min-height:48px;padding:0 16px;font:inherit;font-weight:800;cursor:pointer;flex:none}
+#net{display:none;background:var(--gold);color:#1b1500;font-weight:700;border-radius:12px;padding:10px 14px;margin-bottom:10px}
+#net.on{display:block}
+.grid{display:grid;gap:12px;grid-template-columns:1fr}
+.act{display:flex;align-items:center;gap:14px;min-height:84px;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:12px 16px;font:inherit;font-size:21px;font-weight:800;color:var(--ink);cursor:pointer}
+.act small{display:block;font-weight:500;font-size:16px;color:var(--mute)}
+.act .ic{flex:none;width:52px;height:52px;border-radius:14px;background:var(--chip);display:grid;place-items:center}
+.act.main{background:var(--gold);border-color:var(--gold);color:#1b1500}
+.act.main small{color:#3b3000}.act.main .ic{background:#fff6cf}
+.act .badge2{margin-left:auto;background:var(--red);color:#fff;border-radius:99px;min-width:30px;text-align:center;padding:2px 10px;font-size:16px}
+.item{border:2px solid var(--line);border-radius:14px;padding:4px 12px 12px;margin:10px 0;background:var(--card)}
+.totalbar{display:flex;justify-content:space-between;align-items:center;font-size:24px;font-weight:800;background:var(--chip);border-radius:14px;padding:14px 16px;margin-top:12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.seg button.on{background:var(--green);border-color:var(--green);color:#fff}
+.bar{height:18px;background:var(--line);border-radius:99px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--green);border-radius:99px}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.stat div{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 4px}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:14px;color:var(--mute)}
+.list .li{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0;font:inherit;color:var(--ink);text-align:left;min-height:56px;cursor:pointer}
+.preview{width:100%;border:2px solid var(--line);border-radius:12px;background:#fff;display:block}
+#tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+#tabs button{background:none;border:0;min-height:68px;font:inherit;font-size:15px;font-weight:800;color:var(--mute);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#tabs button.on{color:var(--green)}
+#tabs svg{width:26px;height:26px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+#modal[hidden]{display:none}
+#modal .sheet{background:var(--bg);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));background:#10201a;color:#fff;border-radius:14px;padding:14px 16px;font-weight:700;z-index:20;display:none;max-width:528px;margin:0 auto;border:2px solid var(--gold)}
+#toast.on{display:block}
+canvas#wheel{width:100%;max-width:320px;display:block;margin:6px auto}
+.err{color:var(--red);font-weight:700}
+#printArea{display:none}
+@media print{body.printing #app,body.printing #tabs,body.printing #modal,body.printing #toast{display:none!important}body.printing #printArea{display:block;color:#000;background:#fff;padding:20px}#printArea table{width:100%;border-collapse:collapse;font-size:13px}#printArea td,#printArea th{border:1px solid #888;padding:4px 6px;text-align:left}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="net">No network. Do not worry, you can still make receipts. They are saved on your phone.</div>
+  <header id="shopbar"></header>
+  <main id="view"></main>
+</div>
+<nav id="tabs" aria-label="Main menu"></nav>
+<div id="modal" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="printArea"></div>
+
+<script>
+/* =====================================================================
+   SETTINGS: CHANGE THESE 4 LINES BEFORE YOU SHARE THE APP
+   ===================================================================== */
+var CONFIG = {
+  PAY_LINK: "https://selar.co",            // 1. your Selar or Paystack link for N1,000
+  SUPPORT_WHATSAPP: "2348000000000",      // 2. your WhatsApp number, 234 + number without the first 0
+  AGENT_PIN: "1234",                      // 3. 4-digit PIN for your field agents
+  VOUCHERS: ["SLIP50-PRO","SLIP50-A1","SLIP50-A2","SLIP50-A3","SLIP50-A4","SLIP50-A5","SLIP50-A6","SLIP50-A7","SLIP50-A8","SLIP50-A9"], // 4. codes you give after payment. Each works once per phone.
+  MFB_WHATSAPP: "2348000000000",          // partner microfinance bank / grant desk WhatsApp
+  SYNC_URL: "",                           // later: your Supabase edge function URL for sync
+  FREE_RECEIPTS: 3, PACK_PRICE: 1000, PACK_CREDITS: 50, PACK_TICKETS: 10, COMMISSION: 500, STREAK_GOAL: 30
+};
+
+/* ---------- small helpers ---------- */
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function naira(n){ return "\u20A6" + Number(n || 0).toLocaleString("en-NG"); }
+function rid(){ return Math.random().toString(36).slice(2, 8).toUpperCase(); }
+function pad(n){ return (n < 10 ? "0" : "") + n; }
+function ymd(d){ return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function hash(s){ var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; }
+function digits(s){ return String(s || "").replace(/\D/g, ""); }
+function waNum(p){ var d = digits(p); if (d.indexOf("234") === 0) return d; if (d.charAt(0) === "0") return "234" + d.slice(1); return d; }
+function toast(msg){ var t = $("toast"); t.textContent = msg; t.className = "on"; clearTimeout(toast.t); toast.t = setTimeout(function(){ t.className = ""; }, 3800); }
+
+/* ---------- storage (works even if the browser blocks it) ---------- */
+var KEY = "swiftslip.v1", S, memCopy = null;
+function fresh(){ return { deviceId: rid() + rid(), shop: null, free: CONFIG.FREE_RECEIPTS, pro: 0, tickets: 0, receipts: [], days: [], spinsUsed: 0, paid: false, ref: null, usedCodes: [], prizes: [], topups: [], agent: null, book: [], queue: [], logo: null, seq: 0, pinFails: 0, pinLock: 0 }; }
+function load(){ try { var raw = localStorage.getItem(KEY); if (raw) return Object.assign(fresh(), JSON.parse(raw)); } catch (e) {} return memCopy || fresh(); }
+function save(){ memCopy = S; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- app state ---------- */
+var V = "home", editingShop = false, LAST = null, deferredInstall = null, spinning = false, wheelAngle = 0, LOGO_IMG = null;
+var D = { customer: "", pay: "Cash", items: [{ n: "", q: 1, p: "" }], wb: { toName: "", toPhone: "", toAddr: "", goods: "", driver: "", fee: "" } };
+
+function setLogo(){ if (S.logo) { LOGO_IMG = new Image(); LOGO_IMG.src = S.logo; } else LOGO_IMG = null; }
+
+/* ---------- navigation ---------- */
+var ICONS = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
+  sales: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  rewards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7S9 7 8 5s1-3 2-3 2 2 2 5zm0 0s3 0 4-2-1-3-2-3-2 2-2 5z"/></svg>',
+  agent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 010 8M22 21c0-3-2-5-4-6"/></svg>'
+};
+function go(v){ V = v; editingShop = false; render(); window.scrollTo(0, 0); }
+function renderTabs(){
+  var tabs = [["home", "Home"], ["sales", "My Sales"], ["rewards", "Rewards"], ["agent", "Agents"]];
+  var on = V === "receipt" || V === "waybill" || V === "done" ? "home" : V;
+  $("tabs").innerHTML = tabs.map(function(t){ return '<button class="' + (on === t[0] ? "on" : "") + '" onclick="go(\'' + t[0] + '\')">' + ICONS[t[0]] + t[1] + '</button>'; }).join("");
+}
+
+/* ---------- credits / streak / rewards maths ---------- */
+function credits(){ return S.pro + S.free; }
+function canIssue(){ return credits() > 0; }
+function activeDays(){ return S.days.length; }
+function spinsAvailable(){ return Math.max(0, Math.floor(S.receipts.length / 5) - S.spinsUsed); }
+function monthKey(){ return ymd(new Date()).slice(0, 7); }
+function monthScore(){
+  var m = monthKey(), r = S.receipts.filter(function(x){ return x.date.indexOf(m) === 0; }).length;
+  var d = S.days.filter(function(x){ return x.indexOf(m) === 0; }).length;
+  return { score: r * 10 + d * 50, r: r, d: d };
+}
+function sumFor(pred){ return S.receipts.filter(function(r){ return r.type === "receipt" && pred(r); }).reduce(function(a, r){ return a + r.total; }, 0); }
+function startOfWeek(d){ var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); var k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return x; }
+function isBirthday(){ if (!S.shop || !S.shop.bday) return false; return S.shop.bday.slice(5) === ymd(new Date()).slice(5); }
+
+/* ---------- rendering ---------- */
+function render(){
+  renderNet(); renderShop(); renderTabs();
+  var v = $("view");
+  if (!S.shop || editingShop) { v.innerHTML = ""; return; }
+  var fn = { home: vHome, receipt: vReceipt, waybill: vWaybill, done: vDone, sales: vSales, rewards: vRewards, agent: vAgent }[V] || vHome;
+  v.innerHTML = fn();
+  if (V === "rewards") drawWheel();
+}
+function renderNet(){ $("net").className = navigator.onLine ? "" : "on"; }
+
+function renderShop(){
+  var h = $("shopbar"), sh = S.shop;
+  if (sh && !editingShop) {
+    h.innerHTML = '<div class="badge"><div><b>' + esc(sh.name) + '</b><small>' + esc(sh.market) + ' \u2022 ' + esc(sh.phone) + '</small></div><button class="edit" onclick="editShop()">Edit Shop</button></div>';
+    return;
+  }
+  var s = sh || {};
+  h.innerHTML = '<div class="card"><h1>' + (sh ? "Edit your shop" : "Set up your shop") + '</h1><p class="mute">' + (sh ? "Change only what is wrong, then tap Save." : "You do this one time only. We keep it safe on your phone.") + '</p>' +
+    '<label for="sn">Shop name</label><input id="sn" value="' + esc(s.name) + '" autocomplete="off">' +
+    '<label for="sp">Phone / WhatsApp number</label><input id="sp" type="tel" inputmode="tel" value="' + esc(s.phone) + '" placeholder="0803 000 0000">' +
+    '<label for="sm">Market and city</label><input id="sm" value="' + esc(s.market) + '" placeholder="Relief Market, Owerri">' +
+    '<label for="sb">Bank account or Paystack link (shows on receipt)</label><input id="sb" value="' + esc(s.bank) + '" placeholder="Opay 0803... Okeke Ngozi">' +
+    '<label for="sbd">Owner birthday</label><input id="sbd" type="date" value="' + esc(s.bday) + '">' +
+    '<p id="shoperr" class="err"></p>' +
+    '<button class="btn big" onclick="saveShop()">Save My Shop</button>' + (sh ? '<button class="btn alt" onclick="cancelEdit()">Cancel</button>' : "") + '</div>';
+}
+function editShop(){ editingShop = true; render(); window.scrollTo(0, 0); }
+function cancelEdit(){ editingShop = false; render(); }
+function saveShop(){
+  var n = $("sn").value.trim(), p = $("sp").value.trim(), m = $("sm").value.trim();
+  if (!n || digits(p).length < 10 || !m) { $("shoperr").textContent = "Please fill shop name, phone number (11 digits) and market."; return; }
+  S.shop = { name: n, phone: p, market: m, bank: $("sb").value.trim(), bday: $("sbd").value };
+  save(); editingShop = false; render(); toast("Shop saved.");
+}
+
+/* ---------- HOME ---------- */
+function vHome(){
+  var left = S.pro > 0 ? '<span class="chip">' + S.pro + ' Pro receipts left</span>' : '<span class="chip">' + S.free + ' free receipt' + (S.free === 1 ? "" : "s") + ' left</span>';
+  var sp = spinsAvailable(), d = activeDays(), pct = Math.min(100, Math.round(d / CONFIG.STREAK_GOAL * 100));
+  return (isBirthday() ? '<div class="card" style="background:var(--gold);color:#1b1500;border-color:var(--gold)"><b>Happy Birthday, Boss!</b><button class="btn" onclick="birthdayFlyer()">Make My Birthday Flyer</button></div>' : "") +
+    '<div style="margin:10px 0">' + left + (S.paid ? ' <span class="chip">Pro shop</span>' : "") + '</div>' +
+    '<div class="grid">' +
+    '<button class="act main" onclick="newDoc(\'receipt\')"><span class="ic">' + ICONS.sales + '</span><span>Make Receipt<small>What did they buy?</small></span></button>' +
+    '<button class="act" onclick="newDoc(\'waybill\')"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6h14v11H1zM15 10h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span>Make Waybill<small>Goods going to a customer</small></span></button>' +
+    '<button class="act" onclick="go(\'sales\')"><span class="ic">' + ICONS.sales + '</span><span>My Sales<small>Today, this week, this month</small></span></button>' +
+    '<button class="act" onclick="go(\'rewards\')"><span class="ic">' + ICONS.rewards + '</span><span>Rewards and Spin<small>Win credits and airtime</small></span>' + (sp ? '<span class="badge2">' + sp + '</span>' : "") + '</button>' +
+    '<button class="act" onclick="openTopUp()"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span>Buy More Receipts<small>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</small></span></button>' +
+    '</div>' +
+    '<div class="card"><b>Your 30-day journey: ' + d + ' of ' + CONFIG.STREAK_GOAL + ' days</b><div class="bar"><i style="width:' + pct + '%"></i></div><p class="mute">Make at least 1 receipt each day. At 30 days you can ask for a loan or grant.</p></div>' +
+    (S.paid ? '<div class="card"><label for="logo" style="margin-top:0">Your shop logo (shows on Pro receipts)</label>' + (S.logo ? '<img alt="Your logo" src="' + S.logo + '" width="72" height="72" style="border-radius:50%;display:block;margin-bottom:8px">' : "") + '<input id="logo" type="file" accept="image/*" onchange="pickLogo(this)"></div>' : "") +
+    (deferredInstall ? '<button class="btn alt" onclick="installApp()">Put SwiftSlip on my phone screen</button>' : '<p class="mute">Tip: open your browser menu and tap "Add to Home Screen" so SwiftSlip opens like a normal app.</p>') +
+    '<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/' + CONFIG.SUPPORT_WHATSAPP + '?text=' + encodeURIComponent("Hello SwiftSlip, I need help. My shop: " + S.shop.name) + '">Need help? Chat with us on WhatsApp</a>';
+}
+function installApp(){ if (!deferredInstall) return; deferredInstall.prompt(); deferredInstall = null; render(); }
+
+/* ---------- NEW RECEIPT / WAYBILL ---------- */
+function newDoc(type){
+  if (!canIssue()) { openTopUp(true); return; }
+  D = { customer: "", pay: "Cash", items: [{ n: "", q: 1, p: "" }], wb: { toName: "", toPhone: "", toAddr: "", goods: "", driver: "", fee: "" } };
+  go(type);
+}
+function total(){ return D.items.reduce(function(a, i){ return a + (Number(i.q) || 0) * (Number(i.p) || 0); }, 0); }
+function rowsHtml(){
+  return D.items.map(function(it, i){
+    return '<div class="item"><label for="n' + i + '">What did they buy?</label><input id="n' + i + '" value="' + esc(it.n) + '" autocomplete="off" oninput="setItem(' + i + ',\'n\',this.value)" placeholder="Example: Rice 50kg">' +
+      '<div class="row"><div><label for="q' + i + '">How many?</label><input id="q' + i + '" type="number" inputmode="numeric" min="1" value="' + esc(it.q) + '" oninput="setItem(' + i + ',\'q\',this.value)"></div>' +
+      '<div><label for="p' + i + '">How much each? (\u20A6)</label><input id="p' + i + '" type="number" inputmode="decimal" min="0" value="' + esc(it.p) + '" oninput="setItem(' + i + ',\'p\',this.value)"></div></div>' +
+      (D.items.length > 1 ? '<button class="btn alt" onclick="delRow(' + i + ')">Remove this item</button>' : "") + '</div>';
+  }).join("");
+}
+function setItem(i, k, v){ D.items[i][k] = v; var t = $("tot"); if (t) t.textContent = naira(total()); }
+function addRow(){ D.items.push({ n: "", q: 1, p: "" }); $("rows").innerHTML = rowsHtml(); var last = D.items.length - 1; $("n" + last).focus(); }
+function delRow(i){ D.items.splice(i, 1); $("rows").innerHTML = rowsHtml(); $("tot").textContent = naira(total()); }
+function setPay(v){ D.pay = v; var b = document.querySelectorAll("#pay button"); for (var i = 0; i < b.length; i++) b[i].className = b[i].getAttribute("data-v") === v ? "on" : ""; }
+function vReceipt(){
+  var pays = ["Cash", "Transfer", "POS", "Not paid yet"];
+  return '<button class="back" onclick="go(\'home\')">\u2190 Back</button><h1>New Receipt</h1>' +
+    '<label for="cust">Customer name (you can skip)</label><input id="cust" value="' + esc(D.customer) + '" autocomplete="off" oninput="D.customer=this.value">' +
+    '<div id="rows">' + rowsHtml() + '</div>' +
+    '<button class="btn alt" onclick="addRow()">+ Add Another Item</button>' +
+    '<div class="totalbar"><span>Total</span><b id="tot">' + naira(total()) + '</b></div>' +
+    '<label>How did they pay?</label><div class="seg" id="pay">' + pays.map(function(p){ return '<button data-v="' + p + '" class="' + (D.pay === p ? "on" : "") + '" onclick="setPay(\'' + p + '\')">' + p + '</button>'; }).join("") + '</div>' +
+    '<button class="btn gold big" onclick="issueDoc(\'receipt\')">Send Receipt to Customer</button>';
+}
+function vWaybill(){
+  var w = D.wb;
+  function f(id, label, key, ph, type){ return '<label for="' + id + '">' + label + '</label><input id="' + id + '" ' + (type ? 'type="' + type + '" inputmode="' + (type === "tel" ? "tel" : "decimal") + '" ' : "") + 'value="' + esc(w[key]) + '" placeholder="' + ph + '" autocomplete="off" oninput="D.wb.' + key + '=this.value">'; }
+  return '<button class="back" onclick="go(\'home\')">\u2190 Back</button><h1>New Waybill</h1>' +
+    f("wg", "What goods are you sending?", "goods", "Example: 10 bags of rice") +
+    f("wn", "Who is receiving it?", "toName", "Customer name") +
+    f("wp", "Their phone number", "toPhone", "0803 000 0000", "tel") +
+    f("wa", "Where is it going?", "toAddr", "Street, town") +
+    f("wd", "Driver name or vehicle number (you can skip)", "driver", "Example: Chuka, Sienna ABC 123 XY") +
+    f("wf", "Delivery fee (\u20A6, you can skip)", "fee", "0", "number") +
+    '<button class="btn gold big" onclick="issueDoc(\'waybill\')">Send Waybill to Customer</button>';
+}
+
+function issueDoc(type){
+  var rec;
+  if (type === "receipt") {
+    var items = D.items.filter(function(i){ return String(i.n).trim() && Number(i.p) > 0; }).map(function(i){ return { n: String(i.n).trim(), q: Number(i.q) || 1, p: Number(i.p) }; });
+    if (!items.length) { toast("Please write what they bought and how much."); return; }
+    rec = { type: "receipt", items: items, customer: D.customer.trim(), pay: D.pay, total: items.reduce(function(a, i){ return a + i.q * i.p; }, 0) };
+  } else {
+    var w = D.wb;
+    if (!w.goods.trim() || !w.toName.trim()) { toast("Please write the goods and who is receiving them."); return; }
+    rec = { type: "waybill", items: [{ n: w.goods.trim(), q: 1, p: Number(w.fee) || 0 }], customer: w.toName.trim(), wb: { phone: w.toPhone.trim(), addr: w.toAddr.trim(), driver: w.driver.trim() }, pay: "", total: Number(w.fee) || 0 };
+  }
+  if (!canIssue()) { openTopUp(true); return; }
+  S.seq++; var now = new Date();
+  rec.ts = now.getTime(); rec.date = ymd(now);
+  rec.id = "SS-" + rec.date.slice(2).replace(/-/g, "") + "-" + pad(S.seq % 100) + (S.seq > 99 ? S.seq : "");
+  if (S.pro > 0) { S.pro--; rec.wm = false; } else { S.free--; rec.wm = true; }
+  S.tickets++;
+  var before = spinsAvailable();
+  S.receipts.push(rec);
+  if (S.days.indexOf(rec.date) < 0) S.days.push(rec.date);
+  S.queue.push({ t: "doc", id: rec.id });
+  save();
+  var msgs = ["+1 raffle ticket"];
+  if (spinsAvailable() > before) msgs.push("You won a FREE SPIN!");
+  if (rec.date && S.days.length === CONFIG.STREAK_GOAL) msgs.push("30 days done!");
+  showDoc(rec, true, msgs.join(" \u2022 "));
+}
+function showDoc(rec, autoShare, msg){
+  drawDoc(rec).toBlob(function(blob){
+    if (LAST && LAST.url) URL.revokeObjectURL(LAST.url);
+    LAST = { rec: rec, blob: blob, url: URL.createObjectURL(blob), fname: rec.id + ".png", title: (rec.type === "waybill" ? "Waybill " : "Receipt ") + rec.id, text: (rec.type === "waybill" ? "Waybill" : "Receipt") + " from " + S.shop.name + (rec.type === "receipt" ? " - " + naira(rec.total) : "") + ". Thank you!", msg: msg || "" };
+    V = "done"; render(); window.scrollTo(0, 0);
+    if (msg) toast(msg);
+    if (autoShare) shareLast();
+  }, "image/png");
+}
+function openDoc(id){ var r = S.receipts.filter(function(x){ return x.id === id; })[0]; if (r) showDoc(r, false, ""); }
+function vDone(){
+  if (!LAST) return "";
+  var isDoc = !!LAST.rec;
+  return '<h1>' + (isDoc ? (LAST.rec.type === "waybill" ? "Waybill is ready" : "Receipt is ready") : "Your flyer is ready") + '</h1>' +
+    '<img class="preview" alt="Picture ready to send" src="' + LAST.url + '">' +
+    '<button class="btn gold big" onclick="shareLast()">' + (isDoc ? "Send Receipt to Customer" : "Send on WhatsApp") + '</button>' +
+    '<button class="btn" onclick="saveLast()">Save Picture to My Phone</button>' +
+    '<button class="btn alt" onclick="go(\'home\')">Back to Home</button>' +
+    (isDoc && LAST.rec.wm ? '<p class="mute">This free receipt has a SwiftSlip mark. Pro receipts have no mark and can carry your shop logo.</p>' : "");
+}
+function shareLast(){
+  if (!LAST) return;
+  var file; try { file = new File([LAST.blob], LAST.fname, { type: "image/png" }); } catch (e) { saveLast(); return; }
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: LAST.title, text: LAST.text }).catch(function(err){ if (err && err.name !== "AbortError") saveLast(); });
+  } else { saveLast(); toast("Picture saved. Open WhatsApp and attach it from your gallery."); }
+}
+function saveLast(){
+  if (!LAST) return;
+  var a = document.createElement("a"); a.href = LAST.url; a.download = LAST.fname; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- picture drawing (plain canvas, works offline) ---------- */
+function wrapText(g, t, max){
+  var out = [], line = "", words = String(t).split(/\s+/);
+  for (var i = 0; i < words.length; i++) { var test = line ? line + " " + words[i] : words[i]; if (g.measureText(test).width > max && line) { out.push(line); line = words[i]; } else line = test; }
+  if (line) out.push(line); return out.length ? out : [""];
+}
+function vcode(r){ return String(hash(r.id + "|" + r.total + "|" + S.deviceId) % 100000).padStart(5, "0"); }
+function drawDoc(rec){
+  var W = 800, P = 44, H = 3600, tall = document.createElement("canvas"); tall.width = W; tall.height = H;
+  var g = tall.getContext("2d"), sh = S.shop, y = 0, F = "Arial, Helvetica, sans-serif";
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  function T(t, x, yy, font, col, al){ g.font = font; g.fillStyle = col; g.textAlign = al || "left"; g.fillText(t, x, yy); }
+  var hasLogo = !rec.wm && LOGO_IMG && LOGO_IMG.complete && LOGO_IMG.naturalWidth > 0, textMax = W - 2 * P - (hasLogo ? 110 : 0);
+  g.font = "bold 46px " + F; var nl = wrapText(g, sh.name.toUpperCase(), textMax);
+  var bandH = 36 + nl.length * 54 + 40 + 36 + 22;
+  g.fillStyle = "#0b7a3e"; g.fillRect(0, 0, W, bandH);
+  if (hasLogo) { g.save(); g.beginPath(); g.arc(W - P - 45, bandH / 2, 45, 0, 7); g.clip(); g.drawImage(LOGO_IMG, W - P - 90, bandH / 2 - 45, 90, 90); g.restore(); }
+  y = 36 + 44; nl.forEach(function(l){ T(l, P, y, "bold 46px " + F, "#fff"); y += 54; });
+  y -= 6; T(sh.market, P, y + 4, "28px " + F, "#fff"); y += 38; T("Tel: " + sh.phone, P, y + 4, "28px " + F, "#fff");
+  y = bandH + 56;
+  T(rec.type === "waybill" ? "WAYBILL" : "RECEIPT", P, y, "bold 44px " + F, "#000");
+  T("No: " + rec.id, W - P, y - 12, "bold 26px " + F, "#000", "right");
+  var d = new Date(rec.ts); T(d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), W - P, y + 18, "24px " + F, "#222", "right");
+  y += 30; g.fillStyle = "#000"; g.fillRect(P, y, W - 2 * P, 4); y += 40;
+  if (rec.type === "waybill") {
+    T("SEND TO:", P, y, "bold 24px " + F, "#444"); y += 38; T(rec.customer, P, y, "bold 36px " + F, "#000"); y += 40;
+    if (rec.wb.phone) { T("Tel: " + rec.wb.phone, P, y, "28px " + F, "#000"); y += 38; }
+    if (rec.wb.addr) { g.font = "28px " + F; wrapText(g, "Address: " + rec.wb.addr, W - 2 * P).forEach(function(l){ T(l, P, y, "28px " + F, "#000"); y += 36; }); }
+    y += 14; T("GOODS:", P, y, "bold 24px " + F, "#444"); y += 40;
+    g.font = "bold 34px " + F; wrapText(g, rec.items[0].n, W - 2 * P).forEach(function(l){ T(l, P, y, "bold 34px " + F, "#000"); y += 44; });
+    if (rec.wb.driver) { y += 10; g.font = "28px " + F; wrapText(g, "Driver / Vehicle: " + rec.wb.driver, W - 2 * P).forEach(function(l){ T(l, P, y, "28px " + F, "#000"); y += 36; }); }
+    y += 10; if (rec.total > 0) { T("Delivery fee", P, y + 10, "bold 30px " + F, "#000"); T(naira(rec.total), W - P, y + 10, "bold 36px " + F, "#000", "right"); y += 50; }
+    y += 30; g.fillStyle = "#000"; g.fillRect(P, y + 50, 300, 2); g.fillRect(W - P - 300, y + 50, 300, 2);
+    T("Sender sign", P, y + 82, "22px " + F, "#333"); T("Receiver sign", W - P - 300, y + 82, "22px " + F, "#333"); y += 110;
+  } else {
+    if (rec.customer) { T("Customer: " + rec.customer, P, y, "bold 30px " + F, "#000"); y += 46; }
+    rec.items.forEach(function(it){
+      g.font = "bold 30px " + F; var ls = wrapText(g, it.n, W - 2 * P - 190), top = y;
+      ls.forEach(function(l){ T(l, P, y, "bold 30px " + F, "#000"); y += 38; });
+      T(naira(it.q * it.p), W - P, top, "bold 30px " + F, "#000", "right");
+      T(it.q + " x " + naira(it.p), P, y, "24px " + F, "#333"); y += 22; g.fillStyle = "#bbb"; g.fillRect(P, y, W - 2 * P, 2); y += 38;
+    });
+    y += 4; g.fillStyle = "#000"; g.fillRect(P, y - 22, W - 2 * P, 4); y += 30;
+    T("TOTAL", P, y + 12, "bold 40px " + F, "#000"); T(naira(rec.total), W - P, y + 14, "bold 54px " + F, "#000", "right"); y += 58;
+    var owing = rec.pay === "Not paid yet";
+    g.fillStyle = owing ? "#b3261e" : "#0b7a3e"; g.fillRect(P, y, W - 2 * P, 60);
+    T(owing ? "NOT PAID YET" : "PAID BY " + rec.pay.toUpperCase(), W / 2, y + 41, "bold 32px " + F, "#fff", "center"); y += 92;
+  }
+  if (sh.bank) { g.font = "26px " + F; T("Pay to:", P, y, "bold 26px " + F, "#000"); y += 34; wrapText(g, sh.bank, W - 2 * P).forEach(function(l){ T(l, P, y, "26px " + F, "#000"); y += 34; }); y += 10; }
+  y += 14; T("Thank you for buying from us!", W / 2, y + 10, "bold 32px " + F, "#0b7a3e", "center"); y += 56;
+  T("Check: " + vcode(rec) + "   |   made with SwiftSlip NG", W / 2, y, "20px " + F, "#555", "center"); y += 40;
+  var out = document.createElement("canvas"); out.width = W; out.height = y; var o = out.getContext("2d"); o.drawImage(tall, 0, 0, W, y, 0, 0, W, y);
+  o.strokeStyle = "#0b7a3e"; o.lineWidth = 8; o.strokeRect(4, 4, W - 8, y - 8);
+  if (rec.wm) {
+    o.save(); o.translate(W / 2, y / 2); o.rotate(-0.5); o.fillStyle = "rgba(11,122,62,0.16)"; o.textAlign = "center"; o.font = "bold 72px " + F;
+    for (var k = -2; k <= 2; k++) o.fillText("SwiftSlip NG FREE", 0, k * Math.max(180, y / 4));
+    o.restore();
+  }
+  return out;
+}
+
+/* ---------- MY SALES ---------- */
+function vSales(){
+  var now = new Date(), t0 = ymd(now), wk = ymd(startOfWeek(now)), mo = t0.slice(0, 7);
+  var today = sumFor(function(r){ return r.date === t0; }), week = sumFor(function(r){ return r.date >= wk; }), month = sumFor(function(r){ return r.date.indexOf(mo) === 0; });
+  var list = S.receipts.slice().reverse().slice(0, 40);
+  return '<h1>My Sales</h1><div class="stat"><div><b>' + naira(today) + '</b><span>Today</span></div><div><b>' + naira(week) + '</b><span>This week</span></div><div><b>' + naira(month) + '</b><span>This month</span></div></div>' +
+    '<h2>Your receipts</h2>' + (list.length ? '<div class="list">' + list.map(function(r){
+      return '<button class="li" onclick="openDoc(\'' + r.id + '\')"><span><b>' + esc(r.customer || (r.type === "waybill" ? "Waybill" : "Customer")) + '</b><br><span class="mute">' + r.date + ' \u2022 ' + (r.type === "waybill" ? "Waybill" : esc(r.pay)) + '</span></span><b>' + (r.type === "waybill" ? "Waybill" : naira(r.total)) + '</b></button>';
+    }).join("") + '</div><p class="mute">Tap any line to see it again and send it again. It will not use a new credit.</p>' : '<div class="card">No receipts yet. Tap Home, then Make Receipt.</div>');
+}
+
+/* ---------- REWARDS ---------- */
+var PRIZES = [
+  { t: "+2 Pro receipts", k: "pro", v: 2, w: 18, c: "#0b7a3e" }, { t: "+1 raffle ticket", k: "tix", v: 1, w: 25, c: "#ffc20e" },
+  { t: "\u20A6100 airtime", k: "air", v: 100, w: 10, c: "#06552b" }, { t: "+3 raffle tickets", k: "tix", v: 3, w: 12, c: "#f59e0b" },
+  { t: "+1 Pro receipt", k: "pro", v: 1, w: 20, c: "#0b7a3e" }, { t: "Try again", k: "none", v: 0, w: 5, c: "#6b7c72" },
+  { t: "+5 raffle tickets", k: "tix", v: 5, w: 5, c: "#ffc20e" }, { t: "\u20A6200 airtime", k: "air", v: 200, w: 5, c: "#06552b" }
+];
+function vRewards(){
+  var d = activeDays(), pct = Math.min(100, Math.round(d / CONFIG.STREAK_GOAL * 100)), sp = spinsAvailable(), toNext = 5 - (S.receipts.length % 5), ms = monthScore();
+  var unlocked = d >= CONFIG.STREAK_GOAL && S.paid;
+  var prizes = S.prizes.slice().reverse().slice(0, 6);
+  return '<h1>Rewards</h1>' +
+    '<div class="card"><h2 style="margin-top:0">30-day journey</h2><b>' + d + ' of ' + CONFIG.STREAK_GOAL + ' days</b><div class="bar"><i style="width:' + pct + '%"></i></div>' +
+    (unlocked ? '<p>You did it! Your Verified Cashflow Statement is ready.</p><button class="btn" onclick="downloadCSV()">Download Statement (CSV)</button><button class="btn alt" onclick="printStatement()">Print / Save as PDF</button><a class="btn gold" target="_blank" rel="noopener" href="' + loanLink() + '">Ask a Bank for a Loan or Grant on WhatsApp</a><p class="mute">SwiftSlip only shares your record. We do not give loans. The bank decides.</p>' :
+      '<p class="mute">' + (d >= CONFIG.STREAK_GOAL ? "You finished 30 days. Buy a Pro pack once to unlock your statement." : "Make 1 receipt on " + (CONFIG.STREAK_GOAL - d) + " more days, and buy one Pro pack, to unlock your cashflow statement for loans and grants.") + '</p>') + '</div>' +
+    '<div class="card"><h2 style="margin-top:0">Lucky Spin</h2><p>Free spins ready: <b>' + sp + '</b></p><p class="mute">' + toNext + ' more receipt' + (toNext === 1 ? "" : "s") + ' for your next free spin.</p><canvas id="wheel" width="640" height="640" aria-label="Spin wheel"></canvas><button class="btn gold big" id="spinbtn" onclick="spinNow()" ' + (sp ? "" : "disabled") + '>Spin Now</button>' +
+    (prizes.length ? '<h2>Your prizes</h2>' + prizes.map(function(p){ return '<div class="card" style="margin:6px 0"><b>' + esc(p.t) + '</b>' + (p.code ? '<br><span class="mute">Code ' + p.code + '</span> <a target="_blank" rel="noopener" href="https://wa.me/' + CONFIG.SUPPORT_WHATSAPP + '?text=' + encodeURIComponent("Please send my airtime prize. Code " + p.code + ", shop " + S.shop.name + ", phone " + S.shop.phone) + '">Claim on WhatsApp</a>' : "") + '</div>'; }).join("") : "") + '</div>' +
+    '<div class="card"><h2 style="margin-top:0">Weekly Cash Raffle</h2><p>Your tickets: <b>' + S.tickets + '</b></p><p class="mute">Every receipt gives 1 ticket. A Pro pack gives ' + CONFIG.PACK_TICKETS + ' more. The draw is every Sunday and winners get a WhatsApp message.</p></div>' +
+    '<div class="card"><h2 style="margin-top:0">Vendor of the Month</h2><p>Your score this month: <b>' + ms.score + ' points</b></p><p class="mute">' + ms.r + ' receipts x 10 + ' + ms.d + ' active days x 50. The highest score in your market is shown on the Vendor of the Month flyer.</p>' +
+    '<button class="btn alt" onclick="birthdayFlyer()">Make Birthday Flyer</button></div>';
+}
+function loanLink(){
+  var t = "Hello. I am " + S.shop.name + " at " + S.shop.market + " (phone " + S.shop.phone + "). I have " + activeDays() + " active selling days and " + S.receipts.length + " receipts on SwiftSlip NG. I want to apply for a small business loan or grant. I can send my cashflow statement.";
+  return "https://wa.me/" + CONFIG.MFB_WHATSAPP + "?text=" + encodeURIComponent(t);
+}
+function drawWheel(){
+  var c = $("wheel"); if (!c) return; var g = c.getContext("2d"), R = 320, n = PRIZES.length, seg = Math.PI * 2 / n;
+  g.clearRect(0, 0, 640, 640); g.save(); g.translate(R, R); g.rotate(wheelAngle - Math.PI / 2);
+  PRIZES.forEach(function(p, i){
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R - 14, i * seg, (i + 1) * seg); g.closePath(); g.fillStyle = p.c; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke();
+    g.save(); g.rotate(i * seg + seg / 2); g.textAlign = "right"; g.fillStyle = (p.c === "#ffc20e" || p.c === "#f59e0b") ? "#1b1500" : "#fff"; g.font = "bold 34px Arial"; g.fillText(p.t, R - 40, 12); g.restore();
+  });
+  g.restore();
+  g.beginPath(); g.arc(R, R, 36, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 6; g.strokeStyle = "#0b7a3e"; g.stroke();
+  g.beginPath(); g.moveTo(R - 24, 6); g.lineTo(R + 24, 6); g.lineTo(R, 58); g.closePath(); g.fillStyle = "#b3261e"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke();
+}
+function spinNow(){
+  if (spinning || spinsAvailable() < 1) return;
+  var tot = PRIZES.reduce(function(a, p){ return a + p.w; }, 0), r = Math.random() * tot, idx = 0;
+  for (var i = 0; i < PRIZES.length; i++) { r -= PRIZES[i].w; if (r < 0) { idx = i; break; } }
+  var p = PRIZES[idx]; S.spinsUsed++;
+  var entry = { t: p.t, ts: Date.now() };
+  if (p.k === "pro") S.pro += p.v; else if (p.k === "tix") S.tickets += p.v; else if (p.k === "air") entry.code = "AIR-" + rid();
+  if (p.k !== "none") S.prizes.push(entry);
+  S.queue.push({ t: "spin", prize: p.t }); save();
+  spinning = true; var b = $("spinbtn"); if (b) b.disabled = true;
+  var seg = Math.PI * 2 / PRIZES.length, base = -(idx * seg + seg / 2), start = wheelAngle;
+  var fin = base + Math.PI * 2 * Math.ceil((start + Math.PI * 8 - base) / (Math.PI * 2));
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, t0 = performance.now(), dur = reduce ? 1 : 3600;
+  (function step(now){
+    var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); wheelAngle = start + (fin - start) * e; drawWheel();
+    if (k < 1) requestAnimationFrame(step); else {
+      spinning = false; wheelAngle = fin % (Math.PI * 2);
+      toast(p.k === "none" ? "No prize this time. Keep selling!" : "You won: " + p.t + "!"); render();
+    }
+  })(t0);
+}
+
+/* ---------- statement + flyer ---------- */
+function rowsForStatement(){ return S.receipts.map(function(r){ return [r.date, r.id, r.customer || "", r.type, r.items.map(function(i){ return i.q + " x " + i.n; }).join("; "), r.total, r.pay || ""]; }); }
+function downloadCSV(){
+  var rows = [["Date", "Number", "Customer", "Type", "Items", "Total NGN", "Payment"]].concat(rowsForStatement());
+  var csv = rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+  var blob = new Blob(["\uFEFF" + csv], { type: "text/csv" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "SwiftSlip-Cashflow-" + ymd(new Date()) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+function printStatement(){
+  var rows = rowsForStatement(), total = sumFor(function(){ return true; });
+  $("printArea").innerHTML = '<h2>Verified Cashflow Statement</h2><p><b>' + esc(S.shop.name) + '</b>, ' + esc(S.shop.market) + ', ' + esc(S.shop.phone) + '</p><p>Active selling days: ' + activeDays() + ' | Receipts: ' + S.receipts.length + ' | Total sales: ' + naira(total) + ' | Printed ' + ymd(new Date()) + '</p><table><tr><th>Date</th><th>No.</th><th>Customer</th><th>Items</th><th>Total</th><th>Pay</th></tr>' + rows.map(function(r){ return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[4]) + '</td><td>' + naira(r[5]) + '</td><td>' + esc(r[6]) + '</td></tr>'; }).join("") + '</table><p>Records made on SwiftSlip NG. SwiftSlip shares records only and is not a lender.</p>';
+  document.body.classList.add("printing"); try { window.print(); } catch (e) { toast("Printing is not available here. Use Download Statement instead."); }
+  setTimeout(function(){ document.body.classList.remove("printing"); }, 800);
+}
+function birthdayFlyer(){
+  var W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d"), F = "Arial, Helvetica, sans-serif";
+  var gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#0b7a3e"); gr.addColorStop(1, "#06552b"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  var seed = hash(S.shop.name) || 7; function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  ["#ffc20e", "#ffffff", "#f59e0b", "#9be7b8"].forEach(function(col){ g.fillStyle = col; for (var i = 0; i < 40; i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 6 + rnd() * 14, 0, 7); g.fill(); } });
+  g.fillStyle = "#fff"; g.beginPath(); g.roundRect ? g.roundRect(70, 200, W - 140, 900, 40) : g.rect(70, 200, W - 140, 900); g.fill();
+  function T(t, y, font, col){ g.font = font; g.fillStyle = col; g.textAlign = "center"; g.fillText(t, W / 2, y); }
+  T("HAPPY", 360, "bold 120px " + F, "#0b7a3e"); T("BIRTHDAY!", 490, "bold 150px " + F, "#0b7a3e");
+  g.fillStyle = "#ffc20e"; g.fillRect(W / 2 - 160, 530, 320, 12);
+  T("to the Boss of", 640, "46px " + F, "#333");
+  g.font = "bold 76px " + F; var ls = wrapText(g, S.shop.name.toUpperCase(), W - 260), y = 740; ls.forEach(function(l){ T(l, y, "bold 76px " + F, "#10201a"); y += 90; });
+  T("Come and celebrate with us!", y + 40, "44px " + F, "#333");
+  T(S.shop.market, y + 130, "bold 44px " + F, "#10201a"); T("Call or WhatsApp: " + S.shop.phone, y + 200, "bold 44px " + F, "#10201a");
+  T("made with SwiftSlip NG", H - 60, "30px " + F, "#fff");
+  c.toBlob(function(blob){
+    if (LAST && LAST.url) URL.revokeObjectURL(LAST.url);
+    LAST = { rec: null, blob: blob, url: URL.createObjectURL(blob), fname: "birthday-flyer.png", title: "Birthday", text: "Happy Birthday from " + S.shop.name + "!" };
+    V = "done"; render(); window.scrollTo(0, 0);
+  }, "image/png");
+}
+
+/* ---------- TOP UP ---------- */
+function modal(html){ var m = $("modal"); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
+function closeModal(){ $("modal").hidden = true; $("modal").innerHTML = ""; }
+function openTopUp(empty){
+  modal((empty ? '<h1>Your receipts are finished</h1><p>Buy a Pro pack to keep going.</p>' : '<h1>Buy More Receipts</h1>') +
+    '<div class="card"><b>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</b><p class="mute">No SwiftSlip mark. Your own shop logo. Plus ' + CONFIG.PACK_TICKETS + ' raffle tickets.</p></div>' +
+    '<a class="btn gold big" target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</a>' +
+    '<label for="vcode">After you pay, type your code here</label><input id="vcode" autocomplete="off" autocapitalize="characters" placeholder="SLIP50-PRO"><p id="verr" class="err"></p>' +
+    '<button class="btn" onclick="redeemFromBox()">Add My Receipts</button>' +
+    '<h2>Field agent?</h2><p class="mute">Collected ' + naira(CONFIG.PACK_PRICE) + ' cash? Type your 4-digit PIN.</p>' +
+    '<input id="apin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4-digit PIN" aria-label="Agent PIN">' +
+    (S.ref ? "" : '<label for="aref">Agent code (if you have one)</label><input id="aref" autocomplete="off" autocapitalize="characters">') +
+    '<p id="perr" class="err"></p><button class="btn alt" onclick="redeemPin()">Load Receipts With PIN</button>' +
+    '<button class="btn alt" onclick="closeModal()">Close</button>');
+}
+function doCredit(via){
+  S.pro += CONFIG.PACK_CREDITS; S.tickets += CONFIG.PACK_TICKETS; S.paid = true;
+  S.topups.push({ id: rid(), ts: Date.now(), via: via, amount: CONFIG.PACK_PRICE, ref: S.ref || null });
+  S.queue.push({ t: "topup", via: via }); save();
+}
+function redeem(code){
+  code = String(code || "").trim().toUpperCase();
+  if (CONFIG.VOUCHERS.indexOf(code) < 0) return "bad";
+  if (S.usedCodes.indexOf(code) >= 0) return "used";
+  S.usedCodes.push(code); doCredit("code"); return "ok";
+}
+function redeemFromBox(){
+  var r = redeem($("vcode").value);
+  if (r === "ok") { closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts and " + CONFIG.PACK_TICKETS + " raffle tickets added!"); }
+  else $("verr").textContent = r === "used" ? "This code was already used on this phone." : "That code is not correct. Check the message you got after paying.";
+}
+function redeemPin(){
+  var now = Date.now();
+  if (S.pinLock > now) { $("perr").textContent = "Too many wrong tries. Wait a few minutes."; return; }
+  if ($("apin").value === CONFIG.AGENT_PIN) {
+    var ar = $("aref"); if (ar && ar.value.trim() && !S.ref) S.ref = ar.value.trim().toUpperCase().slice(0, 12);
+    S.pinFails = 0; doCredit("agent"); closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added by your agent.");
+  } else { S.pinFails++; if (S.pinFails >= 5) { S.pinLock = now + 10 * 60000; S.pinFails = 0; } save(); $("perr").textContent = "Wrong PIN."; }
+}
+
+/* ---------- AGENT PORTAL ---------- */
+var TIERS = [[1, "First Trader"], [10, "Block Captain"], [50, "Market Leader"], [250, "Area Champion"]];
+function agentLink(){ return location.origin + location.pathname + "?ref=" + S.agent.code; }
+function agentScript(){
+  var l = agentLink();
+  return "ENGLISH:\nGood morning ma/sir. My name is " + S.agent.name + ". This free app makes proper receipts for your customers and sends them on WhatsApp in 3 taps. It works even when network is bad. You get 3 free receipts. Open it here: " + l + "\n\nPIDGIN:\nGood morning oga/ma. Na " + S.agent.name + " be my name. This app dey make correct receipt for your customer and send am for WhatsApp, 3 tap only. Even if network no good, e dey work. You go get 3 free receipt. Open am here: " + l;
+}
+function vAgent(){
+  if (!S.agent) {
+    return '<h1>Field Agents</h1><div class="card"><p>Students, POS operators and creators: sign up traders and earn <b>' + naira(CONFIG.COMMISSION) + '</b> (half) every time a trader buys a ' + naira(CONFIG.PACK_PRICE) + ' pack.</p>' +
+      '<label for="aname">Your name</label><input id="aname" autocomplete="off"><p id="aerr" class="err"></p><button class="btn big" onclick="makeAgent()">Get My Agent Link</button></div>' +
+      (S.ref ? '<p class="mute">You were signed up by agent ' + esc(S.ref) + '.</p>' : "");
+  }
+  var active = S.book.filter(function(b){ return b.topups > 0; }).length, tops = S.book.reduce(function(a, b){ return a + b.topups; }, 0), earn = tops * CONFIG.COMMISSION;
+  var next = TIERS.filter(function(t){ return active < t[0]; })[0], reached = TIERS.filter(function(t){ return active >= t[0]; });
+  return '<h1>Agent: ' + esc(S.agent.name) + '</h1>' +
+    '<div class="card"><p class="mute">Your code</p><h2 style="margin:0">' + S.agent.code + '</h2><p class="mute" style="word-break:break-all">' + esc(agentLink()) + '</p>' +
+    '<a class="btn gold" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(agentScript()) + '">Share My Link on WhatsApp</a><button class="btn alt" onclick="copyScript()">Copy Market Script</button></div>' +
+    '<div class="stat"><div><b>' + S.book.length + '</b><span>Traders</span></div><div><b>' + active + '</b><span>Paid traders</span></div><div><b>' + naira(earn) + '</b><span>You earned</span></div></div>' +
+    '<div class="card"><b>' + (reached.length ? "Level: " + reached[reached.length - 1][1] : "Sign up your first paid trader") + '</b>' + (next ? '<div class="bar"><i style="width:' + Math.round(active / next[0] * 100) + '%"></i></div><p class="mute">' + (next[0] - active) + ' more paid trader' + (next[0] - active === 1 ? "" : "s") + ' to reach ' + next[1] + ' (' + next[0] + ').</p>' : '<p>You reached the top level!</p>') + '<p class="mute">Levels: ' + TIERS.map(function(t){ return t[0] + " " + t[1]; }).join(" \u2022 ") + '</p></div>' +
+    '<h2>My trader notebook</h2><p class="mute">Write down every trader you sign up. Tap "Paid" when they buy a pack. When live sync is switched on, traders who use your link appear here by themselves.</p>' +
+    S.book.map(function(b, i){ return '<div class="card"><div class="row" style="align-items:center"><div><b>' + esc(b.name) + '</b><br><span class="mute">' + esc(b.phone) + ' \u2022 ' + b.topups + ' pack' + (b.topups === 1 ? "" : "s") + '</span></div><button class="btn" style="margin:0" onclick="markPaid(' + i + ')">Paid +' + naira(CONFIG.COMMISSION) + '</button></div></div>'; }).join("") +
+    '<div class="card"><label for="bn" style="margin-top:0">Trader shop name</label><input id="bn" autocomplete="off"><label for="bp">Trader phone</label><input id="bp" type="tel" inputmode="tel"><button class="btn alt" onclick="addTrader()">Add Trader</button></div>';
+}
+function makeAgent(){
+  var n = $("aname").value.trim(); if (n.length < 2) { $("aerr").textContent = "Please type your name."; return; }
+  var base = n.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, 4) || "AGNT";
+  S.agent = { name: n, code: base + String(Math.floor(100 + Math.random() * 900)) }; S.queue.push({ t: "agent", code: S.agent.code }); save(); render();
+}
+function addTrader(){ var n = $("bn").value.trim(); if (!n) { toast("Type the trader's shop name."); return; } S.book.push({ name: n, phone: $("bp").value.trim(), topups: 0, ts: Date.now() }); save(); render(); }
+function markPaid(i){ S.book[i].topups++; S.queue.push({ t: "commission", agent: S.agent.code }); save(); render(); toast("Added " + naira(CONFIG.COMMISSION) + " to your earnings."); }
+function copyScript(){
+  var t = agentScript();
+  function manual(){ modal('<h1>Copy this message</h1><textarea id="cp" rows="12" readonly>' + esc(t) + '</textarea><button class="btn" onclick="$(\'cp\').select()">Select All</button><button class="btn alt" onclick="closeModal()">Close</button>'); setTimeout(function(){ var e = $("cp"); if (e) e.select(); }, 50); }
+  try { navigator.clipboard.writeText(t).then(function(){ toast("Market script copied."); }, manual); } catch (e) { manual(); }
+}
+
+/* ---------- logo (Pro shops) ---------- */
+function pickLogo(inp){
+  var f = inp.files && inp.files[0]; if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    var im = new Image();
+    im.onload = function(){
+      var c = document.createElement("canvas"), s = 240; c.width = s; c.height = s; var g = c.getContext("2d"), m = Math.min(im.width, im.height);
+      g.fillStyle = "#fff"; g.fillRect(0, 0, s, s); g.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, s, s);
+      S.logo = c.toDataURL("image/jpeg", 0.85); setLogo(); save(); render(); toast("Logo saved. It will show on your Pro receipts.");
+    };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+/* ---------- offline sync ---------- */
+function flushQueue(){
+  if (!CONFIG.SYNC_URL || !S.queue.length || !navigator.onLine) return;
+  var n = S.queue.length;
+  fetch(CONFIG.SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deviceId: S.deviceId, shop: S.shop, ref: S.ref, receipts: S.receipts, topups: S.topups, events: S.queue }) })
+    .then(function(r){ if (r.ok) { S.queue.splice(0, n); save(); } }).catch(function(){});
+}
+
+/* ---------- start ---------- */
+function start(){
+  S = load(); setLogo();
+  try {
+    var q = new URLSearchParams(location.search), ref = q.get("ref"), tok = q.get("unlock");
+    if (ref && !S.ref) S.ref = ref.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    if (tok) { var r = redeem(tok); if (r === "ok") setTimeout(function(){ render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added. Thank you!"); }, 300); else if (r === "used") setTimeout(function(){ toast("That link was already used."); }, 300); }
+    if (ref || tok) history.replaceState(null, "", location.pathname);
+  } catch (e) {}
+  save(); render();
+  window.addEventListener("online", function(){ renderNet(); flushQueue(); });
+  window.addEventListener("offline", renderNet);
+  window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredInstall = e; if (V === "home" && S.shop && !editingShop) render(); });
+  try { if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function(){}); } catch (e) {}
+  flushQueue();
+}
+try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(function(){ return { D: D }; }); } catch (e) {}
+(function(){ var h = window.claude && window.claude.hot; if (h && h.ready) h.ready(function(d){ if (d && d.D) D = d.D; start(); }); else start(); })();
+</script>
+</body>
+</html>
