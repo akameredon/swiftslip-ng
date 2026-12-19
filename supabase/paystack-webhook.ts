@@ -3,7 +3,7 @@
 // Secrets: supabase secrets set PAYSTACK_SECRET_KEY=sk_live_xxx
 // In Paystack dashboard > Settings > API & Webhooks, set the webhook URL to
 //   https://<project-ref>.functions.supabase.co/paystack-webhook
-// Your Paystack payment page must pass metadata.trader_id (or the trader's phone) and the amount must be 100000 kobo.
+// Payments start from the paystack-init function, which puts metadata.trader_id on the transaction. Amount must be 100000 kobo.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

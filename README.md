@@ -1,15 +1,36 @@
 # SwiftSlip NG
 
-Receipts, waybills, sales ledger and community rewards for Nigerian market traders. One-file, offline-first PWA.
+Receipts, waybills, sales ledger and community rewards for Nigerian market traders. One-file, offline-first PWA, with an optional Supabase cloud.
 
-## Run it
+## Phone-only mode (works today, no accounts)
 Open `index.html`, or drag this folder onto Netlify Drop / Cloudflare Pages. No build step.
-
-## Before you go live
 Edit the `CONFIG` block at the top of the script in `index.html`: `PAY_LINK`, `SUPPORT_WHATSAPP`, `AGENT_PIN`, `VOUCHERS`, `MFB_WHATSAPP`.
-Values in this repo are placeholders. Do not commit real PINs or voucher codes to a public repo.
+Everything is stored on the phone. Credits and PIN can be tampered with by a technical user, which is fine for a small pilot.
+Do not commit real PINs or voucher codes to a public repo.
+
+## Cloud mode (real credits, sync, agents, leaderboard, auto top-up)
+Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `CONFIG`. The app then syncs when online, takes credits from the server, and spins, vouchers, agent PIN and top-ups go through the server.
+
+1. Create a Supabase project. Authentication > Providers: turn **Anonymous sign-ins** ON (traders type nothing).
+2. SQL editor: run `supabase/schema.sql`.
+3. Deploy the functions:
+   ```
+   supabase functions deploy sync-receipts
+   supabase functions deploy paystack-init
+   supabase functions deploy paystack-webhook --no-verify-jwt
+   supabase secrets set PAYSTACK_SECRET_KEY=sk_live_xxx APP_URL=https://YOUR-APP.netlify.app
+   ```
+4. Paystack dashboard > Settings > API & Webhooks: set the webhook URL to `https://<project-ref>.functions.supabase.co/paystack-webhook`.
+5. Make Selar/manual voucher codes: `select make_vouchers(20);`
+6. Give an agent a PIN (the agent signs up in the app first): `select set_agent_pin('CHUK321', '4321');`
+7. Weekly raffle (Sundays 18:00 WAT) with pg_cron: `select cron.schedule('swiftslip-raffle','0 17 * * 0',$$ select run_weekly_raffle('N10,000 cash') $$);`
+8. Pay agents: `select agent_code, sum(amount) from commissions where status='owed' group by 1;` then mark them `paid`.
+
+How it stays safe: browsers cannot write credits, receipts or commissions (row level security plus revoked grants). Receipts upload through `sync-receipts`, which checks totals and dates, and a database trigger spends credits and flags receipts made without credit. A payment can only be credited once. Agent PINs are bcrypt hashed and rate limited per phone and per agent.
+Known limit: anonymous accounts live in the phone's browser storage. If a trader clears it, they get a new account (and 3 more free receipts). Add phone OTP sign-in later if that becomes a problem.
 
 ## Files
-- `index.html` app (receipts, waybills, ledger, 30-day streak, spin, raffle, agent portal)
-- `manifest.json`, `sw.js`, `icon-*.png` PWA install and offline support
-- `supabase/` Postgres schema and edge functions for cloud sync, Paystack verification and agent commissions (blueprint, not deployed)
+- `index.html` app
+- `manifest.json`, `sw.js`, `icon-*.png` install and offline support
+- `supabase/schema.sql` tables, security rules, credit/agent/raffle functions (tested on Postgres 16)
+- `supabase/sync-receipts.ts`, `paystack-init.ts`, `paystack-webhook.ts` edge functions (not run against live Supabase or Paystack)

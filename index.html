@@ -100,7 +100,8 @@ var CONFIG = {
   AGENT_PIN: "1234",                      // 3. 4-digit PIN for your field agents
   VOUCHERS: ["SLIP50-PRO","SLIP50-A1","SLIP50-A2","SLIP50-A3","SLIP50-A4","SLIP50-A5","SLIP50-A6","SLIP50-A7","SLIP50-A8","SLIP50-A9"], // 4. codes you give after payment. Each works once per phone.
   MFB_WHATSAPP: "2348000000000",          // partner microfinance bank / grant desk WhatsApp
-  SYNC_URL: "",                           // later: your Supabase edge function URL for sync
+  SUPABASE_URL: "",                       // cloud (optional): https://YOUR-PROJECT.supabase.co  (leave empty to run phone-only)
+  SUPABASE_ANON_KEY: "",                  // cloud (optional): the public anon key from Supabase > Project Settings > API
   FREE_RECEIPTS: 3, PACK_PRICE: 1000, PACK_CREDITS: 50, PACK_TICKETS: 10, COMMISSION: 500, STREAK_GOAL: 30
 };
 
@@ -118,9 +119,9 @@ function toast(msg){ var t = $("toast"); t.textContent = msg; t.className = "on"
 
 /* ---------- storage (works even if the browser blocks it) ---------- */
 var KEY = "swiftslip.v1", S, memCopy = null;
-function fresh(){ return { deviceId: rid() + rid(), shop: null, free: CONFIG.FREE_RECEIPTS, pro: 0, tickets: 0, receipts: [], days: [], spinsUsed: 0, paid: false, ref: null, usedCodes: [], prizes: [], topups: [], agent: null, book: [], queue: [], logo: null, seq: 0, pinFails: 0, pinLock: 0 }; }
+function fresh(){ return { deviceId: rid() + rid(), shop: null, free: CONFIG.FREE_RECEIPTS, pro: 0, tickets: 0, receipts: [], days: [], spinsUsed: 0, paid: false, ref: null, usedCodes: [], prizes: [], topups: [], agent: null, book: [], queue: [], logo: null, seq: 0, pinFails: 0, pinLock: 0, auth: null, synced: {} }; }
 function load(){ try { var raw = localStorage.getItem(KEY); if (raw) return Object.assign(fresh(), JSON.parse(raw)); } catch (e) {} return memCopy || fresh(); }
-function save(){ memCopy = S; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save(){ if (S.queue && S.queue.length > 200) S.queue = S.queue.slice(-200); memCopy = S; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
 /* ---------- app state ---------- */
 var V = "home", editingShop = false, LAST = null, deferredInstall = null, spinning = false, wheelAngle = 0, LOGO_IMG = null;
@@ -135,7 +136,7 @@ var ICONS = {
   rewards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7S9 7 8 5s1-3 2-3 2 2 2 5zm0 0s3 0 4-2-1-3-2-3-2 2-2 5z"/></svg>',
   agent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 010 8M22 21c0-3-2-5-4-6"/></svg>'
 };
-function go(v){ V = v; editingShop = false; render(); window.scrollTo(0, 0); }
+function go(v){ V = v; editingShop = false; render(); window.scrollTo(0, 0); refreshCloudViews(); }
 function renderTabs(){
   var tabs = [["home", "Home"], ["sales", "My Sales"], ["rewards", "Rewards"], ["agent", "Agents"]];
   var on = V === "receipt" || V === "waybill" || V === "done" ? "home" : V;
@@ -275,8 +276,8 @@ function issueDoc(type){
   var before = spinsAvailable();
   S.receipts.push(rec);
   if (S.days.indexOf(rec.date) < 0) S.days.push(rec.date);
-  S.queue.push({ t: "doc", id: rec.id });
   save();
+  if (cloudOn()) syncNow();
   var msgs = ["+1 raffle ticket"];
   if (spinsAvailable() > before) msgs.push("You won a FREE SPIN!");
   if (rec.date && S.days.length === CONFIG.STREAK_GOAL) msgs.push("30 days done!");
@@ -403,13 +404,22 @@ function vRewards(){
       '<p class="mute">' + (d >= CONFIG.STREAK_GOAL ? "You finished 30 days. Buy a Pro pack once to unlock your statement." : "Make 1 receipt on " + (CONFIG.STREAK_GOAL - d) + " more days, and buy one Pro pack, to unlock your cashflow statement for loans and grants.") + '</p>') + '</div>' +
     '<div class="card"><h2 style="margin-top:0">Lucky Spin</h2><p>Free spins ready: <b>' + sp + '</b></p><p class="mute">' + toNext + ' more receipt' + (toNext === 1 ? "" : "s") + ' for your next free spin.</p><canvas id="wheel" width="640" height="640" aria-label="Spin wheel"></canvas><button class="btn gold big" id="spinbtn" onclick="spinNow()" ' + (sp ? "" : "disabled") + '>Spin Now</button>' +
     (prizes.length ? '<h2>Your prizes</h2>' + prizes.map(function(p){ return '<div class="card" style="margin:6px 0"><b>' + esc(p.t) + '</b>' + (p.code ? '<br><span class="mute">Code ' + p.code + '</span> <a target="_blank" rel="noopener" href="https://wa.me/' + CONFIG.SUPPORT_WHATSAPP + '?text=' + encodeURIComponent("Please send my airtime prize. Code " + p.code + ", shop " + S.shop.name + ", phone " + S.shop.phone) + '">Claim on WhatsApp</a>' : "") + '</div>'; }).join("") : "") + '</div>' +
-    '<div class="card"><h2 style="margin-top:0">Weekly Cash Raffle</h2><p>Your tickets: <b>' + S.tickets + '</b></p><p class="mute">Every receipt gives 1 ticket. A Pro pack gives ' + CONFIG.PACK_TICKETS + ' more. The draw is every Sunday and winners get a WhatsApp message.</p></div>' +
-    '<div class="card"><h2 style="margin-top:0">Vendor of the Month</h2><p>Your score this month: <b>' + ms.score + ' points</b></p><p class="mute">' + ms.r + ' receipts x 10 + ' + ms.d + ' active days x 50. The highest score in your market is shown on the Vendor of the Month flyer.</p>' +
+    '<div class="card"><h2 style="margin-top:0">Weekly Cash Raffle</h2><p>Your tickets: <b>' + S.tickets + '</b></p><p class="mute">Every receipt gives 1 ticket. A Pro pack gives ' + CONFIG.PACK_TICKETS + ' more. The draw is every Sunday and winners get a WhatsApp message.</p>' + raffleHtml() + '</div>' +
+    '<div class="card"><h2 style="margin-top:0">Vendor of the Month</h2><p>Your score this month: <b>' + ms.score + ' points</b></p><p class="mute">' + ms.r + ' receipts x 10 + ' + ms.d + ' active days x 50. The highest score in your market is Vendor of the Month.</p>' + leadersHtml() +
     '<button class="btn alt" onclick="birthdayFlyer()">Make Birthday Flyer</button></div>';
 }
 function loanLink(){
   var t = "Hello. I am " + S.shop.name + " at " + S.shop.market + " (phone " + S.shop.phone + "). I have " + activeDays() + " active selling days and " + S.receipts.length + " receipts on SwiftSlip NG. I want to apply for a small business loan or grant. I can send my cashflow statement.";
   return "https://wa.me/" + CONFIG.MFB_WHATSAPP + "?text=" + encodeURIComponent(t);
+}
+function raffleHtml(){
+  if (!RAFFLE) return cloudOn() ? "" : '<p class="mute">Winners are picked once cloud sync is switched on.</p>';
+  return '<p><b>Last winner:</b> ' + esc(RAFFLE.shop) + ' (' + esc(RAFFLE.market) + ') won ' + esc(RAFFLE.prize) + (RAFFLE.you ? '. That was YOU! We will WhatsApp you.' : '.') + '</p>';
+}
+function leadersHtml(){
+  if (!LB) return cloudOn() ? "" : '<p class="mute">Market ranking appears once cloud sync is switched on.</p>';
+  var rows = (LB.top || []).map(function(t){ return '<div class="row" style="margin:4px 0"><span>' + t.rank + '. ' + esc(t.shop) + '</span><b style="text-align:right">' + t.score + '</b></div>'; }).join("");
+  return '<h2>Top shops in ' + esc(LB.market) + '</h2>' + (rows || '<p class="mute">No scores yet this month.</p>') + (LB.me ? '<p><b>You are number ' + LB.me.rank + '</b> with ' + LB.me.score + ' points.</p>' : "");
 }
 function drawWheel(){
   var c = $("wheel"); if (!c) return; var g = c.getContext("2d"), R = 320, n = PRIZES.length, seg = Math.PI * 2 / n;
@@ -422,26 +432,39 @@ function drawWheel(){
   g.beginPath(); g.arc(R, R, 36, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 6; g.strokeStyle = "#0b7a3e"; g.stroke();
   g.beginPath(); g.moveTo(R - 24, 6); g.lineTo(R + 24, 6); g.lineTo(R, 58); g.closePath(); g.fillStyle = "#b3261e"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke();
 }
+function animateSpin(idx, done){
+  var seg = Math.PI * 2 / PRIZES.length, base = -(idx * seg + seg / 2), start = wheelAngle;
+  var fin = base + Math.PI * 2 * Math.ceil((start + Math.PI * 8 - base) / (Math.PI * 2));
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, t0 = performance.now(), dur = reduce ? 1 : 3600;
+  (function step(now){
+    var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); wheelAngle = start + (fin - start) * e; drawWheel();
+    if (k < 1) requestAnimationFrame(step); else { wheelAngle = fin % (Math.PI * 2); done(); }
+  })(t0);
+}
+function finishSpin(p){ spinning = false; toast(p.k === "none" ? "No prize this time. Keep selling!" : "You won: " + p.t + "!"); render(); }
 function spinNow(){
   if (spinning || spinsAvailable() < 1) return;
+  var b = $("spinbtn"); spinning = true; if (b) b.disabled = true;
+  if (cloudOn()) {
+    // Cloud: the server picks the prize, so nobody can fake a win.
+    if (!navigator.onLine) { spinning = false; if (b) b.disabled = false; toast("Connect to the internet to spin."); return; }
+    syncNow().then(function(ok){ if (!ok) throw new Error("sync"); return rpc("spin_wheel"); }).then(function(r){
+      if (!r.ok) throw new Error(r.error);
+      var idx = PRIZES.map(function(p){ return p.t.replace("\u20A6", "N"); }).indexOf(r.prize); if (idx < 0) idx = 5;
+      var p = PRIZES[idx]; S.spinsUsed++;
+      if (p.k !== "none") S.prizes.push({ t: p.t, ts: Date.now(), code: r.claim || undefined });
+      save();
+      animateSpin(idx, function(){ syncNow().then(function(){ finishSpin(p); }); });
+    }).catch(function(){ spinning = false; if (b) b.disabled = false; toast("Could not spin right now. Try again in a moment."); });
+    return;
+  }
   var tot = PRIZES.reduce(function(a, p){ return a + p.w; }, 0), r = Math.random() * tot, idx = 0;
   for (var i = 0; i < PRIZES.length; i++) { r -= PRIZES[i].w; if (r < 0) { idx = i; break; } }
   var p = PRIZES[idx]; S.spinsUsed++;
   var entry = { t: p.t, ts: Date.now() };
   if (p.k === "pro") S.pro += p.v; else if (p.k === "tix") S.tickets += p.v; else if (p.k === "air") entry.code = "AIR-" + rid();
   if (p.k !== "none") S.prizes.push(entry);
-  S.queue.push({ t: "spin", prize: p.t }); save();
-  spinning = true; var b = $("spinbtn"); if (b) b.disabled = true;
-  var seg = Math.PI * 2 / PRIZES.length, base = -(idx * seg + seg / 2), start = wheelAngle;
-  var fin = base + Math.PI * 2 * Math.ceil((start + Math.PI * 8 - base) / (Math.PI * 2));
-  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, t0 = performance.now(), dur = reduce ? 1 : 3600;
-  (function step(now){
-    var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); wheelAngle = start + (fin - start) * e; drawWheel();
-    if (k < 1) requestAnimationFrame(step); else {
-      spinning = false; wheelAngle = fin % (Math.PI * 2);
-      toast(p.k === "none" ? "No prize this time. Keep selling!" : "You won: " + p.t + "!"); render();
-    }
-  })(t0);
+  save(); animateSpin(idx, function(){ finishSpin(p); });
 }
 
 /* ---------- statement + flyer ---------- */
@@ -483,21 +506,29 @@ function birthdayFlyer(){
 function modal(html){ var m = $("modal"); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
 function closeModal(){ $("modal").hidden = true; $("modal").innerHTML = ""; }
 function openTopUp(empty){
+  var cloud = cloudOn();
+  var payBtn = cloud
+    ? '<button class="btn gold big" onclick="payOnline()">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</button><p class="mute">Your receipts are added by themselves after you pay.</p>' + (CONFIG.PAY_LINK ? '<p class="mute">Paying another way? <a target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Open payment link</a>, then type the code below.</p>' : "")
+    : '<a class="btn gold big" target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</a>';
   modal((empty ? '<h1>Your receipts are finished</h1><p>Buy a Pro pack to keep going.</p>' : '<h1>Buy More Receipts</h1>') +
-    '<div class="card"><b>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</b><p class="mute">No SwiftSlip mark. Your own shop logo. Plus ' + CONFIG.PACK_TICKETS + ' raffle tickets.</p></div>' +
-    '<a class="btn gold big" target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</a>' +
+    '<div class="card"><b>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</b><p class="mute">No SwiftSlip mark. Your own shop logo. Plus ' + CONFIG.PACK_TICKETS + ' raffle tickets.</p></div>' + payBtn +
     '<label for="vcode">After you pay, type your code here</label><input id="vcode" autocomplete="off" autocapitalize="characters" placeholder="SLIP50-PRO"><p id="verr" class="err"></p>' +
     '<button class="btn" onclick="redeemFromBox()">Add My Receipts</button>' +
     '<h2>Field agent?</h2><p class="mute">Collected ' + naira(CONFIG.PACK_PRICE) + ' cash? Type your 4-digit PIN.</p>' +
     '<input id="apin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4-digit PIN" aria-label="Agent PIN">' +
-    (S.ref ? "" : '<label for="aref">Agent code (if you have one)</label><input id="aref" autocomplete="off" autocapitalize="characters">') +
+    (S.ref && !cloud ? "" : '<label for="aref">Agent code' + (cloud ? "" : " (if you have one)") + '</label><input id="aref" autocomplete="off" autocapitalize="characters" value="' + esc(S.ref || "") + '">') +
     '<p id="perr" class="err"></p><button class="btn alt" onclick="redeemPin()">Load Receipts With PIN</button>' +
     '<button class="btn alt" onclick="closeModal()">Close</button>');
 }
+function payOnline(){
+  if (!navigator.onLine) { toast("You need network to pay online."); return; }
+  toast("Opening payment...");
+  syncNow().then(function(){ return fnCall("paystack-init", {}); }).then(function(j){ if (!j.url) throw new Error("no url"); location.href = j.url; })
+    .catch(function(){ toast("Could not open payment. Try again, or use a code."); });
+}
 function doCredit(via){
   S.pro += CONFIG.PACK_CREDITS; S.tickets += CONFIG.PACK_TICKETS; S.paid = true;
-  S.topups.push({ id: rid(), ts: Date.now(), via: via, amount: CONFIG.PACK_PRICE, ref: S.ref || null });
-  S.queue.push({ t: "topup", via: via }); save();
+  S.topups.push({ id: rid(), ts: Date.now(), via: via, amount: CONFIG.PACK_PRICE, ref: S.ref || null }); save();
 }
 function redeem(code){
   code = String(code || "").trim().toUpperCase();
@@ -505,16 +536,35 @@ function redeem(code){
   if (S.usedCodes.indexOf(code) >= 0) return "used";
   S.usedCodes.push(code); doCredit("code"); return "ok";
 }
+function cloudRedeem(code, onErr){
+  code = String(code || "").trim().toUpperCase();
+  if (!navigator.onLine) { onErr("Connect to the internet to add your receipts."); return; }
+  syncNow().then(function(){ return rpc("redeem_voucher", { p_code: code }); }).then(function(r){
+    if (r.ok) return syncNow().then(function(){ closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts and " + CONFIG.PACK_TICKETS + " raffle tickets added!"); });
+    onErr(r.error === "used" ? "This code was already used." : r.error === "no_shop" ? "Save your shop first." : "That code is not correct. Check the message you got after paying.");
+  }).catch(function(){ onErr("Could not reach the server. Try again."); });
+}
 function redeemFromBox(){
-  var r = redeem($("vcode").value);
+  var code = $("vcode").value;
+  if (cloudOn()) { cloudRedeem(code, function(m){ var e = $("verr"); if (e) e.textContent = m; }); return; }
+  var r = redeem(code);
   if (r === "ok") { closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts and " + CONFIG.PACK_TICKETS + " raffle tickets added!"); }
   else $("verr").textContent = r === "used" ? "This code was already used on this phone." : "That code is not correct. Check the message you got after paying.";
 }
 function redeemPin(){
-  var now = Date.now();
+  var now = Date.now(), ar = $("aref"), agent = ((ar && ar.value) || S.ref || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  if (cloudOn()) {
+    if (!agent) { $("perr").textContent = "Type the agent code."; return; }
+    if (!navigator.onLine) { $("perr").textContent = "Connect to the internet to load receipts."; return; }
+    syncNow().then(function(){ return rpc("agent_load_credits", { p_agent: agent, p_pin: $("apin").value }); }).then(function(r){
+      if (r.ok) { if (!S.ref) S.ref = agent; return syncNow().then(function(){ closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added by your agent."); }); }
+      $("perr").textContent = r.error === "locked" ? "Too many wrong tries. Wait 15 minutes." : r.error === "no_shop" ? "Save your shop first." : "Wrong PIN or agent code.";
+    }).catch(function(){ $("perr").textContent = "Could not reach the server. Try again."; });
+    return;
+  }
   if (S.pinLock > now) { $("perr").textContent = "Too many wrong tries. Wait a few minutes."; return; }
   if ($("apin").value === CONFIG.AGENT_PIN) {
-    var ar = $("aref"); if (ar && ar.value.trim() && !S.ref) S.ref = ar.value.trim().toUpperCase().slice(0, 12);
+    if (agent && !S.ref) S.ref = agent;
     S.pinFails = 0; doCredit("agent"); closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added by your agent.");
   } else { S.pinFails++; if (S.pinFails >= 5) { S.pinLock = now + 10 * 60000; S.pinFails = 0; } save(); $("perr").textContent = "Wrong PIN."; }
 }
@@ -532,24 +582,34 @@ function vAgent(){
       '<label for="aname">Your name</label><input id="aname" autocomplete="off"><p id="aerr" class="err"></p><button class="btn big" onclick="makeAgent()">Get My Agent Link</button></div>' +
       (S.ref ? '<p class="mute">You were signed up by agent ' + esc(S.ref) + '.</p>' : "");
   }
-  var active = S.book.filter(function(b){ return b.topups > 0; }).length, tops = S.book.reduce(function(a, b){ return a + b.topups; }, 0), earn = tops * CONFIG.COMMISSION;
+  var cloud = cloudOn(), st = cloud && AG ? AG.stats : null, bookList = cloud ? (AG ? AG.book : []) : S.book;
+  var active = st ? st.paid_traders : S.book.filter(function(b){ return b.topups > 0; }).length, earn = st ? Number(st.earned) : S.book.reduce(function(a, b){ return a + b.topups; }, 0) * CONFIG.COMMISSION, nTraders = st ? st.traders : S.book.length;
   var next = TIERS.filter(function(t){ return active < t[0]; })[0], reached = TIERS.filter(function(t){ return active >= t[0]; });
   return '<h1>Agent: ' + esc(S.agent.name) + '</h1>' +
     '<div class="card"><p class="mute">Your code</p><h2 style="margin:0">' + S.agent.code + '</h2><p class="mute" style="word-break:break-all">' + esc(agentLink()) + '</p>' +
     '<a class="btn gold" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(agentScript()) + '">Share My Link on WhatsApp</a><button class="btn alt" onclick="copyScript()">Copy Market Script</button></div>' +
-    '<div class="stat"><div><b>' + S.book.length + '</b><span>Traders</span></div><div><b>' + active + '</b><span>Paid traders</span></div><div><b>' + naira(earn) + '</b><span>You earned</span></div></div>' +
+    '<div class="stat"><div><b>' + nTraders + '</b><span>Traders</span></div><div><b>' + active + '</b><span>Paid traders</span></div><div><b>' + naira(earn) + '</b><span>You earned</span></div></div>' +
     '<div class="card"><b>' + (reached.length ? "Level: " + reached[reached.length - 1][1] : "Sign up your first paid trader") + '</b>' + (next ? '<div class="bar"><i style="width:' + Math.round(active / next[0] * 100) + '%"></i></div><p class="mute">' + (next[0] - active) + ' more paid trader' + (next[0] - active === 1 ? "" : "s") + ' to reach ' + next[1] + ' (' + next[0] + ').</p>' : '<p>You reached the top level!</p>') + '<p class="mute">Levels: ' + TIERS.map(function(t){ return t[0] + " " + t[1]; }).join(" \u2022 ") + '</p></div>' +
-    '<h2>My trader notebook</h2><p class="mute">Write down every trader you sign up. Tap "Paid" when they buy a pack. When live sync is switched on, traders who use your link appear here by themselves.</p>' +
-    S.book.map(function(b, i){ return '<div class="card"><div class="row" style="align-items:center"><div><b>' + esc(b.name) + '</b><br><span class="mute">' + esc(b.phone) + ' \u2022 ' + b.topups + ' pack' + (b.topups === 1 ? "" : "s") + '</span></div><button class="btn" style="margin:0" onclick="markPaid(' + i + ')">Paid +' + naira(CONFIG.COMMISSION) + '</button></div></div>'; }).join("") +
-    '<div class="card"><label for="bn" style="margin-top:0">Trader shop name</label><input id="bn" autocomplete="off"><label for="bp">Trader phone</label><input id="bp" type="tel" inputmode="tel"><button class="btn alt" onclick="addTrader()">Add Trader</button></div>';
+    (cloud ?
+      '<h2>My traders</h2><p class="mute">Traders who open your link appear here by themselves. You earn ' + naira(CONFIG.COMMISSION) + ' each time one buys a pack.</p>' + (AG ? (AG.book.length ? AG.book.map(function(b){ return '<div class="card"><b>' + esc(b.shop_name) + '</b><br><span class="mute">' + esc(b.market) + ' \u2022 ' + esc(b.phone) + ' \u2022 ' + b.packs + ' pack' + (Number(b.packs) === 1 ? "" : "s") + '</span></div>'; }).join("") : '<div class="card">No traders yet. Share your link.</div>') : '<div class="card">Loading... you need network to see this.</div>') :
+      '<h2>My trader notebook</h2><p class="mute">Write down every trader you sign up. Tap "Paid" when they buy a pack. With cloud sync switched on, traders who use your link appear here by themselves.</p>' +
+      S.book.map(function(b, i){ return '<div class="card"><div class="row" style="align-items:center"><div><b>' + esc(b.name) + '</b><br><span class="mute">' + esc(b.phone) + ' \u2022 ' + b.topups + ' pack' + (b.topups === 1 ? "" : "s") + '</span></div><button class="btn" style="margin:0" onclick="markPaid(' + i + ')">Paid +' + naira(CONFIG.COMMISSION) + '</button></div></div>'; }).join("") +
+      '<div class="card"><label for="bn" style="margin-top:0">Trader shop name</label><input id="bn" autocomplete="off"><label for="bp">Trader phone</label><input id="bp" type="tel" inputmode="tel"><button class="btn alt" onclick="addTrader()">Add Trader</button></div>');
 }
 function makeAgent(){
   var n = $("aname").value.trim(); if (n.length < 2) { $("aerr").textContent = "Please type your name."; return; }
+  if (cloudOn()) {
+    if (!navigator.onLine) { $("aerr").textContent = "Connect to the internet to get your agent code."; return; }
+    syncNow().then(function(){ return rpc("become_agent", { p_name: n, p_phone: S.shop.phone }); }).then(function(r){
+      if (!r.ok) throw new Error("no"); S.agent = { name: r.name, code: r.code }; save(); render(); refreshCloudViews();
+    }).catch(function(){ var e = $("aerr"); if (e) e.textContent = "Could not make your code. Try again."; });
+    return;
+  }
   var base = n.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, 4) || "AGNT";
-  S.agent = { name: n, code: base + String(Math.floor(100 + Math.random() * 900)) }; S.queue.push({ t: "agent", code: S.agent.code }); save(); render();
+  S.agent = { name: n, code: base + String(Math.floor(100 + Math.random() * 900)) }; save(); render();
 }
 function addTrader(){ var n = $("bn").value.trim(); if (!n) { toast("Type the trader's shop name."); return; } S.book.push({ name: n, phone: $("bp").value.trim(), topups: 0, ts: Date.now() }); save(); render(); }
-function markPaid(i){ S.book[i].topups++; S.queue.push({ t: "commission", agent: S.agent.code }); save(); render(); toast("Added " + naira(CONFIG.COMMISSION) + " to your earnings."); }
+function markPaid(i){ S.book[i].topups++; save(); render(); toast("Added " + naira(CONFIG.COMMISSION) + " to your earnings."); }
 function copyScript(){
   var t = agentScript();
   function manual(){ modal('<h1>Copy this message</h1><textarea id="cp" rows="12" readonly>' + esc(t) + '</textarea><button class="btn" onclick="$(\'cp\').select()">Select All</button><button class="btn alt" onclick="closeModal()">Close</button>'); setTimeout(function(){ var e = $("cp"); if (e) e.select(); }, 50); }
@@ -571,12 +631,44 @@ function pickLogo(inp){
   };
   rd.readAsDataURL(f);
 }
-/* ---------- offline sync ---------- */
-function flushQueue(){
-  if (!CONFIG.SYNC_URL || !S.queue.length || !navigator.onLine) return;
-  var n = S.queue.length;
-  fetch(CONFIG.SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deviceId: S.deviceId, shop: S.shop, ref: S.ref, receipts: S.receipts, topups: S.topups, events: S.queue }) })
-    .then(function(r){ if (r.ok) { S.queue.splice(0, n); save(); } }).catch(function(){});
+/* ---------- cloud (optional): Supabase sync, credits, agents, leaderboard ---------- */
+var syncing = false, AG = null, LB = null, RAFFLE = null;
+function cloudOn(){ return !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY); }
+function cloudHeaders(tok){ return { "apikey": CONFIG.SUPABASE_ANON_KEY, "Content-Type": "application/json", "Authorization": "Bearer " + (tok || CONFIG.SUPABASE_ANON_KEY) }; }
+function getSession(){
+  var a = S.auth, now = Date.now();
+  if (a && a.exp > now + 60000) return Promise.resolve(a.access);
+  var url = CONFIG.SUPABASE_URL + "/auth/v1/" + (a && a.refresh ? "token?grant_type=refresh_token" : "signup"), body = a && a.refresh ? { refresh_token: a.refresh } : {};
+  return fetch(url, { method: "POST", headers: cloudHeaders(), body: JSON.stringify(body) }).then(function(r){ return r.json().then(function(j){
+    if (!r.ok || !j.access_token) { if (a && a.refresh) { S.auth = null; save(); } throw new Error("auth"); }
+    S.auth = { access: j.access_token, refresh: j.refresh_token, exp: now + (j.expires_in || 3600) * 1000, uid: j.user && j.user.id }; save(); return S.auth.access;
+  }); });
+}
+function cloudCall(path, body){
+  return getSession().then(function(tok){ return fetch(CONFIG.SUPABASE_URL + path, { method: "POST", headers: cloudHeaders(tok), body: JSON.stringify(body || {}) }); })
+    .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error((j && (j.message || j.error)) || "cloud"); return j; }); });
+}
+function rpc(name, args){ return cloudCall("/rest/v1/rpc/" + name, args); }
+function fnCall(name, body){ return cloudCall("/functions/v1/" + name, body); }
+
+/* Send unsynced receipts, then take the server's true balances. */
+function syncNow(){
+  if (!cloudOn() || !S.shop || !navigator.onLine || syncing) return Promise.resolve(false);
+  syncing = true;
+  var pending = S.receipts.filter(function(r){ return !S.synced[r.id]; }), sentIds = {};
+  pending.forEach(function(r){ sentIds[r.id] = 1; });
+  return fnCall("sync-receipts", { deviceId: S.deviceId, shop: S.shop, ref: S.ref, receipts: pending }).then(function(res){
+    (res.accepted || []).concat(res.rejected || []).forEach(function(id){ S.synced[id] = 1; });
+    var b = res.balances || {}, free = b.free_left, pro = b.pro_left, tix = b.tickets;
+    S.receipts.filter(function(r){ return !sentIds[r.id] && !S.synced[r.id]; }).forEach(function(r){ if (r.wm) free = Math.max(0, free - 1); else pro = Math.max(0, pro - 1); tix++; });  // receipts made while syncing
+    S.free = free; S.pro = pro; S.tickets = tix; S.paid = !!b.is_paid; if (typeof b.spins_used === "number") S.spinsUsed = b.spins_used;
+    save(); syncing = false; if (V === "home" || V === "rewards") render(); return true;
+  }).catch(function(){ syncing = false; return false; });
+}
+function refreshCloudViews(){
+  if (!cloudOn() || !S.shop || !navigator.onLine) return;
+  if (V === "agent" && S.agent) { Promise.all([rpc("my_agent_stats"), rpc("my_agent_book")]).then(function(r){ AG = { stats: r[0], book: r[1] }; if (V === "agent") render(); }).catch(function(){}); }
+  if (V === "rewards") { syncNow().then(function(){ return Promise.all([rpc("market_leaders"), rpc("latest_raffle")]); }).then(function(r){ LB = r[0]; RAFFLE = r[1]; if (V === "rewards") render(); }).catch(function(){}); }
 }
 
 /* ---------- start ---------- */
@@ -585,15 +677,22 @@ function start(){
   try {
     var q = new URLSearchParams(location.search), ref = q.get("ref"), tok = q.get("unlock");
     if (ref && !S.ref) S.ref = ref.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
-    if (tok) { var r = redeem(tok); if (r === "ok") setTimeout(function(){ render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added. Thank you!"); }, 300); else if (r === "used") setTimeout(function(){ toast("That link was already used."); }, 300); }
-    if (ref || tok) history.replaceState(null, "", location.pathname);
+    if (tok) {
+      if (cloudOn()) setTimeout(function(){ cloudRedeem(tok, function(m){ toast(m); }); }, 600);
+      else { var r = redeem(tok); if (r === "ok") setTimeout(function(){ render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added. Thank you!"); }, 300); else if (r === "used") setTimeout(function(){ toast("That link was already used."); }, 300); }
+    }
+    if (q.get("paid") && cloudOn()) { // back from Paystack: wait for the webhook to credit us
+      var before = S.pro, tries = 0; toast("Thank you! Adding your receipts...");
+      (function poll(){ syncNow().then(function(){ if (S.pro > before) { render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added. Thank you!"); } else if (++tries < 8) setTimeout(poll, 3000); }); })();
+    }
+    if (ref || tok || q.get("paid")) history.replaceState(null, "", location.pathname);
   } catch (e) {}
   save(); render();
-  window.addEventListener("online", function(){ renderNet(); flushQueue(); });
+  window.addEventListener("online", function(){ renderNet(); syncNow(); });
   window.addEventListener("offline", renderNet);
   window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredInstall = e; if (V === "home" && S.shop && !editingShop) render(); });
   try { if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function(){}); } catch (e) {}
-  flushQueue();
+  syncNow();
 }
 try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(function(){ return { D: D }; }); } catch (e) {}
 (function(){ var h = window.claude && window.claude.hot; if (h && h.ready) h.ready(function(d){ if (d && d.D) D = d.D; start(); }); else start(); })();
