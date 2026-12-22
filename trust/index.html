@@ -118,12 +118,14 @@ async function refreshAll(){
   el("gate").classList.add("hidden");el("dashboard").classList.remove("hidden");
   var on=trust.staff_access_enabled;
   el("accessStatus").className="status "+(on?"good":"");
-  el("accessStatus").textContent="Staff access is "+(on?"ENABLED":"DISABLED")+" · Lender access is "+(trust.lender_access_enabled?"ENABLED":"DISABLED")+". Owner account is permanent and verified.";
+  el("accessStatus").textContent="Staff access is "+(on?"ENABLED":"DISABLED")+(trust.staff_access_ready?"":" (release-locked)")+" · Lender access is "+(trust.lender_access_enabled?"ENABLED":"DISABLED")+(trust.lender_access_ready?"":" (release-locked)")+". Owner account is permanent and verified.";
   el("staffCount").textContent=trust.staff_count||0;el("eventCount").textContent=trust.event_count||0;
   el("approvalCount").textContent=trust.pending_approvals||0;el("reconCount").textContent=trust.unreconciled_periods||0;
-  el("staffToggle").textContent=on?"Disable staff access":"Enable staff access";
+  el("staffToggle").textContent=on?"Disable staff access":(trust.staff_access_ready?"Enable staff access":"Staff access locked — acceptance tests pending");
   el("staffToggle").className=on?"danger":"gold";
-  el("lenderToggle").textContent=trust.lender_access_enabled?"Disable lender access":"Enable lender access";
+  el("staffToggle").disabled=!on&&!trust.staff_access_ready;
+  el("lenderToggle").textContent=trust.lender_access_enabled?"Disable lender access":(trust.lender_access_ready?"Enable lender access":"Lender access locked — evidence tests pending");
+  el("lenderToggle").disabled=!trust.lender_access_enabled&&!trust.lender_access_ready;
   el("legacyCount").textContent=(trust.legacy_unverified_receipts||0)+" older receipt(s) are marked legacy/unverified because their original creator and payment evidence cannot be proven retroactively.";
   renderMembers(trust.staff||[]);
   await Promise.all([loadEvents(),loadApprovals(),loadReconciliations()]);
