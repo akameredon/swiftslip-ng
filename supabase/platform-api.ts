@@ -58,13 +58,79 @@ Deno.serve(async (req: Request) => {
   const action = String(body.action || "");
 
   // User-facing routes require a real Supabase access token.
-  if (action === "register_printer" || action === "list_printers" || action === "queue_print") {
+  if (["register_printer", "list_printers", "revoke_printer", "queue_print", "retry_print", "list_products", "save_product", "create_receipt", "list_receipts"].includes(action)) {
     const user = await userFromRequest(req);
     if (!user) return fail("unauthorized", 401);
     const { data: trader, error: traderError } = await admin.from("traders")
       .select("id").eq("id", user.id).maybeSingle();
     if (traderError) return fail("trader_lookup_failed", 500);
     if (!trader) return fail("shop_not_registered", 403);
+
+    if (action === "list_products") {
+      const { data, error } = await admin.from("products")
+        .select("id,name,sku,unit,unit_price,active,created_at,updated_at")
+        .eq("trader_id", user.id).eq("active", true).order("name");
+      if (error) return fail("product_list_failed", 500);
+      return json({ ok: true, data: { products: data || [] } });
+    }
+
+    if (action === "save_product") {
+      const name = String(body.name || "").trim().slice(0, 100);
+      const unit = String(body.unit || "piece").trim().slice(0, 24);
+      const sku = String(body.sku || "").trim().slice(0, 60) || null;
+      const price = Number(body.unit_price);
+      if (!name || !Number.isFinite(price) || price < 0) return fail("invalid_product", 400);
+      const values = { name, unit: unit || "piece", sku, unit_price: price, updated_at: new Date().toISOString() };
+      const query = isUuid(body.product_id)
+        ? admin.from("products").update(values).eq("id", body.product_id).eq("trader_id", user.id)
+        : admin.from("products").insert({ ...values, trader_id: user.id });
+      const { data, error } = await query.select("id,name,sku,unit,unit_price,active,created_at,updated_at").single();
+      if (error || !data) return fail("product_save_failed", 500);
+      return json({ ok: true, data: { product: data } }, 201);
+    }
+
+    if (action === "create_receipt") {
+      const kind = String(body.kind || "receipt");
+      const docNo = String(body.doc_no || "").trim().slice(0, 80);
+      const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+      if (!docNo || !["receipt", "waybill"].includes(kind) || !items.length) return fail("invalid_receipt", 400);
+      let total = 0;
+      const cleanItems = [];
+      for (const item of items) {
+        const name = String(item?.n || item?.name || "").trim().slice(0, 120);
+        const quantity = Number(item?.q ?? item?.quantity ?? 1);
+        const price = Number(item?.p ?? item?.unit_price);
+        if (!name || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(price) || price < 0) {
+          return fail("invalid_receipt_item", 400);
+        }
+        total += quantity * price;
+        cleanItems.push({ n: name, q: quantity, p: price });
+      }
+      if (body.total !== undefined && Math.abs(Number(body.total) - total) > 0.01) return fail("receipt_total_mismatch", 400);
+      const { data: duplicate, error: duplicateError } = await admin.from("receipts")
+        .select("id,doc_no,kind,total,flagged,issued_at").eq("trader_id", user.id).eq("doc_no", docNo).maybeSingle();
+      if (duplicateError) return fail("receipt_lookup_failed", 500);
+      if (duplicate) return json({ ok: true, data: { receipt: duplicate, duplicate_request: true } });
+      const now = new Date();
+      const issuedOn = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(body.issued_on || "")) ? String(body.issued_on) : now.toISOString().slice(0, 10);
+      const verifyCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 100000).padStart(5, "0");
+      const { data: receipt, error } = await admin.from("receipts").insert({
+        trader_id: user.id, doc_no: docNo, kind, customer: String(body.customer || "").trim().slice(0, 120) || null,
+        items: cleanItems, total, pay_method: String(body.pay_method || "").slice(0, 40) || null,
+        used_pro: false, verify_code: verifyCode, issued_on: issuedOn, issued_at: now.toISOString(),
+      }).select("id,doc_no,kind,customer,items,total,pay_method,flagged,verify_code,issued_on,issued_at").single();
+      if (error || !receipt) return fail("receipt_create_failed", 500);
+      return json({ ok: true, data: { receipt, duplicate_request: false } }, 201);
+    }
+
+    if (action === "list_receipts") {
+      const limit = Math.min(Math.max(Number(body.limit) || 50, 1), 100);
+      const { data, error } = await admin.from("receipts")
+        .select("id,doc_no,kind,customer,items,total,pay_method,flagged,verify_code,issued_on,issued_at")
+        .eq("trader_id", user.id).order("issued_at", { ascending: false }).limit(limit);
+      if (error) return fail("receipt_list_failed", 500);
+      return json({ ok: true, data: { receipts: data || [] } });
+    }
 
     if (action === "register_printer") {
       const label = String(body.label || "").trim().slice(0, 80);
@@ -83,12 +149,34 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, data: { printer: data, device_token: token, token_notice: "Copy this token now. It is shown only once." } }, 201);
     }
 
+    if (action === "revoke_printer") {
+      if (!isUuid(body.device_id)) return fail("invalid_device_id", 400);
+      const { data, error } = await admin.from("printer_devices").update({ active: false })
+        .eq("id", body.device_id).eq("trader_id", user.id).select("id,active").maybeSingle();
+      if (error) return fail("printer_revoke_failed", 500);
+      if (!data) return fail("printer_not_found", 404);
+      return json({ ok: true, data: { printer: data } });
+    }
+
     if (action === "list_printers") {
       const { data, error } = await admin.from("printer_devices")
         .select("id,label,connection_type,capabilities,active,last_seen_at,created_at")
         .eq("trader_id", user.id).order("created_at", { ascending: false });
       if (error) return fail("printer_list_failed", 500);
       return json({ ok: true, data: { printers: data || [] } });
+    }
+
+    if (action === "retry_print") {
+      if (!isUuid(body.job_id)) return fail("invalid_job_id", 400);
+      const now = new Date().toISOString();
+      const { data, error } = await admin.from("print_jobs").update({
+        status: "queued", device_id: null, attempts: 0, error_message: null,
+        claimed_at: null, completed_at: null, updated_at: now,
+      }).eq("id", body.job_id).eq("trader_id", user.id).eq("status", "failed")
+        .select("id,status,created_at").maybeSingle();
+      if (error) return fail("print_job_retry_failed", 500);
+      if (!data) return fail("print_job_not_retryable", 409);
+      return json({ ok: true, data: { job: data } });
     }
 
     if (action === "queue_print") {
