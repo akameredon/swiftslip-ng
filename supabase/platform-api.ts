@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
       const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
       if (!docNo || !["receipt", "waybill"].includes(kind) || !items.length) return fail("invalid_receipt", 400);
       let total = 0;
-      const cleanItems = [];
+      const cleanItems: { n: string; q: number; p: number }[] = [];
       for (const item of items) {
         const name = String(item?.n || item?.name || "").trim().slice(0, 120);
         const quantity = Number(item?.q ?? item?.quantity ?? 1);
@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
       if (duplicateError) return fail("receipt_lookup_failed", 500);
       if (duplicate) return json({ ok: true, data: { receipt: duplicate, duplicate_request: true } });
       const now = new Date();
-      const issuedOn = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(body.issued_on || "")) ? String(body.issued_on) : now.toISOString().slice(0, 10);
+      const issuedOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body.issued_on || "")) ? String(body.issued_on) : now.toISOString().slice(0, 10);
       const verifyCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 100000).padStart(5, "0");
       const { data: receipt, error } = await admin.from("receipts").insert({
         trader_id: user.id, doc_no: docNo, kind, customer: String(body.customer || "").trim().slice(0, 120) || null,
