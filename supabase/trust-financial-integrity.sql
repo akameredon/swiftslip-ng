@@ -115,13 +115,37 @@ create policy business_memberships_read_self on public.business_memberships for 
 using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and (business_id=(select auth.uid()) or user_id=(select auth.uid())));
 drop policy if exists business_events_read_member on public.business_events;
 create policy business_events_read_member on public.business_events for select to authenticated
-using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and (business_id=(select auth.uid()) or exists(select 1 from public.business_memberships m where m.business_id=business_events.business_id and m.user_id=(select auth.uid()) and m.status='active')));
+using (
+ coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false
+ and (
+  business_id=(select auth.uid())
+  or exists(select 1 from public.business_memberships m join public.business_security_settings s on s.business_id=m.business_id
+   where m.business_id=business_events.business_id and m.user_id=(select auth.uid()) and m.status='active' and s.staff_access_enabled=true
+   and (m.role in ('manager','auditor') or (m.role='lender' and s.lender_access_enabled=true) or (m.role='cashier' and business_events.actor_user_id=(select auth.uid()))))
+ )
+);
 drop policy if exists approvals_read_member on public.approval_requests;
 create policy approvals_read_member on public.approval_requests for select to authenticated
-using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and (business_id=(select auth.uid()) or requested_by=(select auth.uid()) or decided_by=(select auth.uid()) or exists(select 1 from public.business_memberships m where m.business_id=approval_requests.business_id and m.user_id=(select auth.uid()) and m.status='active')));
+using (
+ coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false
+ and (
+  business_id=(select auth.uid())
+  or exists(select 1 from public.business_memberships m join public.business_security_settings s on s.business_id=m.business_id
+   where m.business_id=approval_requests.business_id and m.user_id=(select auth.uid()) and m.status='active' and s.staff_access_enabled=true
+   and (m.role in ('manager','auditor') or (m.role='cashier' and approval_requests.requested_by=(select auth.uid()))))
+ )
+);
 drop policy if exists reconciliations_read_member on public.cash_reconciliations;
 create policy reconciliations_read_member on public.cash_reconciliations for select to authenticated
-using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and (business_id=(select auth.uid()) or submitted_by=(select auth.uid()) or reviewed_by=(select auth.uid()) or exists(select 1 from public.business_memberships m where m.business_id=cash_reconciliations.business_id and m.user_id=(select auth.uid()) and m.status='active')));
+using (
+ coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false
+ and (
+  business_id=(select auth.uid())
+  or exists(select 1 from public.business_memberships m join public.business_security_settings s on s.business_id=m.business_id
+   where m.business_id=cash_reconciliations.business_id and m.user_id=(select auth.uid()) and m.status='active' and s.staff_access_enabled=true
+   and (m.role in ('manager','auditor') or (m.role='lender' and s.lender_access_enabled=true)))
+ )
+);
 drop policy if exists business_security_settings_read_owner on public.business_security_settings;
 create policy business_security_settings_read_owner on public.business_security_settings for select to authenticated
 using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and business_id=(select auth.uid()));
