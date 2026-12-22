@@ -19,7 +19,7 @@ Returns service name and API version. It does not expose account data.
 
 ## User actions
 
-All user actions are `POST /` with JSON `action`.
+All user actions are `POST /` with JSON `action`. User actions currently include `list_products`, `save_product`, `create_receipt`, `list_receipts`, `register_printer`, `list_printers`, `revoke_printer`, `queue_print`, and `retry_print`.
 
 ### Register a printer
 
@@ -46,6 +46,18 @@ Returns only the authenticated trader's printer metadata, never token hashes or 
 ```
 
 The receipt must belong to the authenticated trader. The server builds the versioned print payload from the stored receipt, so a client cannot substitute another trader's receipt content. Repeating the same idempotency key returns the original job rather than creating another.
+
+### Products and receipts
+
+- `list_products`: returns active products for the authenticated trader.
+- `save_product`: accepts `name`, `unit_price`, optional `unit`, `sku`, and optional `product_id` for an update.
+- `create_receipt`: accepts `doc_no`, `kind` (`receipt` or `waybill`), `items` (array of name/quantity/unit-price values), and optional `customer`, `pay_method`, `issued_on`, and `total`. The server recalculates the total, verifies idempotency by trader/document number, and the existing database trigger applies receipt credits.
+- `list_receipts`: returns the authenticated trader's most recent receipts (maximum 100).
+
+### Printer management
+
+- `revoke_printer`: accepts `device_id` and immediately disables that bridge token.
+- `retry_print`: accepts `job_id` and requeues a failed job belonging to the authenticated trader.
 
 ## Printer bridge actions
 
