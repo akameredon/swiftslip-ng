@@ -203,7 +203,7 @@ function vHome(){
     '<div class="grid">' +
     '<button class="act main" onclick="newDoc(\'receipt\')"><span class="ic">' + ICONS.sales + '</span><span>Make Receipt<small>What did they buy?</small></span></button>' +
     '<button class="act" onclick="newDoc(\'waybill\')"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6h14v11H1zM15 10h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span>Make Waybill<small>Goods going to a customer</small></span></button>' +
-    '<button class="act" onclick="go(\'invoice\')"><span class="ic">🧾</span><span>Invoice Generator<small>Create, save and print customer invoices</small></span></button>' +
+    '<button class="act" onclick="startInvoice()"><span class="ic">🧾</span><span>Invoice Generator<small>Create, save and print customer invoices</small></span></button>' +
     '<button class="act" onclick="go(\'sales\')"><span class="ic">' + ICONS.sales + '</span><span>My Sales<small>Today, this week, this month</small></span></button>' +
     '<button class="act" onclick="go(\'rewards\')"><span class="ic">' + ICONS.rewards + '</span><span>Rewards and Spin<small>Win credits and airtime</small></span>' + (sp ? '<span class="badge2">' + sp + '</span>' : "") + '</button>' +
     '<button class="act" onclick="openTopUp()"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span>Buy More Receipts<small>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</small></span></button>' +
@@ -234,9 +234,9 @@ function rowsHtml(){
       (D.items.length > 1 ? '<button class="btn alt" onclick="delRow(' + i + ')">Remove this item</button>' : "") + '</div>';
   }).join("");
 }
-function setItem(i, k, v){ D.items[i][k] = v; var t = $("tot"); if (t) t.textContent = naira(total()); }
+function setItem(i, k, v){ D.items[i][k] = v; var t = $("tot"); if (t) t.textContent = naira(total()); var it = $("invSubtotal"); if (it) it.textContent = naira(total()); }
 function addRow(){ D.items.push({ n: "", q: 1, p: "" }); $("rows").innerHTML = rowsHtml(); var last = D.items.length - 1; $("n" + last).focus(); }
-function delRow(i){ D.items.splice(i, 1); $("rows").innerHTML = rowsHtml(); $("tot").textContent = naira(total()); }
+function delRow(i){ D.items.splice(i, 1); $("rows").innerHTML = rowsHtml(); var t = $("tot"); if (t) t.textContent = naira(total()); var it = $("invSubtotal"); if (it) it.textContent = naira(total()); }
 function setPay(v){ D.pay = v; var b = document.querySelectorAll("#pay button"); for (var i = 0; i < b.length; i++) b[i].className = b[i].getAttribute("data-v") === v ? "on" : ""; }
 function vReceipt(){
   var pays = ["Cash", "Transfer", "POS", "Not paid yet"];
@@ -416,6 +416,7 @@ function drawDoc(rec){
 
 /* ---------- INVOICE GENERATOR (local saved documents; separate from verified sales receipts) ---------- */
 var invoiceDraft = { customer: "", due: "", notes: "", tax: "0", discount: "0" };
+function startInvoice(){ D.items=[{n:"",q:1,p:""}]; invoiceDraft={customer:"",due:"",notes:"",tax:"0",discount:"0"}; go("invoice"); }
 function vInvoice(){
   var saved = (S.invoices || []).slice().reverse().slice(0, 20);
   return '<button class="back" onclick="go(\'home\')">← Back</button><h1>Invoice Generator</h1>' +
