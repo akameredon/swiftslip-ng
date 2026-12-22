@@ -99,7 +99,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 <script>
 var SUPABASE_URL="https://czcyhsczvccqhaibocix.supabase.co";
 var ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6Y3loc2N6dmNjcWhhaWJvY2l4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDQwODMsImV4cCI6MjExMzUyMDA4M30.1wGIiUQWceKCfnzYb9RP2B90XFdwvuBLbBne9XNAdy4";
-var STORE_KEY="swiftslip.v1", state=null, trust=null;
+var STORE_KEY="swiftslip.v1", state=null, trust=null, spendWalletCache=[];
 function el(id){return document.getElementById(id)}
 function say(s){var m=el("message");m.textContent=s;m.style.display="block";setTimeout(function(){m.style.display="none"},5000)}
 function readState(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"null")}catch(e){return null}}
@@ -156,12 +156,12 @@ function renderMembers(items){
 
 async function loadStaffSpend(){
  try{
-  var d=await call("list_staff_spend",{limit:100}), wallets=d.wallets||[], expenses=d.expenses||[];
+  var d=await call("list_staff_spend",{limit:100}), wallets=d.wallets||[], expenses=d.expenses||[]; spendWalletCache=wallets;
   var active=(trust.staff||[]).filter(function(m){return m.status==="active"&&(m.role==="cashier"||m.role==="manager")});
   el("spendStaff").innerHTML='<option value="">Choose active staff</option>'+active.map(function(m){return '<option value="'+safe(m.id)+'">'+safe(m.invited_email)+' · '+safe(m.role)+'</option>'}).join("");
   el("spendWallets").innerHTML=wallets.length?wallets.map(function(w){
    var who=w.staff?w.staff.invited_email:"Staff member";
-   return '<div class="item"><div class="itemhead"><b>'+safe(who)+'</b><span class="tag">'+(w.active?"ACTIVE":"PAUSED")+'</span></div><div>Allowance '+money(w.allocated_budget)+' · Spent '+money(w.spent_total)+' · Remaining '+money(Number(w.allocated_budget)-Number(w.spent_total))+'</div><div class="muted">Daily cap '+money(w.daily_limit)+' · Categories '+safe((w.categories||[]).join(", ")||"Any")+'</div></div>';
+   return '<div class="item"><div class="itemhead"><b>'+safe(who)+'</b><span class="tag">'+(w.active?"ACTIVE":"PAUSED")+'</span></div><div>Allowance '+money(w.allocated_budget)+' · Spent '+money(w.spent_total)+' · Remaining '+money(Number(w.allocated_budget)-Number(w.spent_total))+'</div><div class="muted">Daily cap '+money(w.daily_limit)+' · Categories '+safe((w.categories||[]).join(", ")||"Any")+'</div><div class="actions"><button class="'+(w.active?"danger":"secondary")+'" onclick="toggleSpendWallet(\''+w.id+'\')">'+(w.active?"Pause allowance":"Resume allowance")+'</button></div></div>';
   }).join(""):'<p class="muted">No spending allowances assigned yet.</p>';
   el("spendExpenses").innerHTML=expenses.length?expenses.map(function(x){
    var who=(trust.staff||[]).find(function(m){return m.user_id===x.staff_user_id});
@@ -174,6 +174,11 @@ async function saveSpendWallet(){
  var data={membership_id:el("spendStaff").value,allocated_budget:el("spendBudget").value,daily_limit:el("spendDaily").value,categories:el("spendCategories").value.split(",").map(function(x){return x.trim().toLowerCase()}).filter(Boolean),active:true};
  if(!data.membership_id){say("Choose an active staff member.");return;}
  try{await call("set_spend_wallet",data);say("Staff spending allowance saved.");await loadStaffSpend();}catch(e){say(e.message);}
+}
+async function toggleSpendWallet(id){
+ var w=spendWalletCache.find(function(x){return x.id===id});if(!w)return;
+ if(!confirm((w.active?"Pause":"Resume")+" this staff spending allowance?"))return;
+ try{await call("set_spend_wallet",{membership_id:w.membership_id,allocated_budget:w.allocated_budget,daily_limit:w.daily_limit,categories:w.categories||[],active:!w.active});say("Spending allowance status updated.");await loadStaffSpend();}catch(e){say(e.message);}
 }
 async function decideSpend(id,decision){
  if(!confirm((decision==="approved"?"Approve":"Reject")+" this staff expense? Approval records the expense against the allowance; it does not send money."))return;
