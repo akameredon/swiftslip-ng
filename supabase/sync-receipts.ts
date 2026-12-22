@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     const verify = String(hash(`${r.id}|${r.total}|${body.deviceId}`) % 100000).padStart(5, "0");   // same check code printed on the picture
     const { error } = await admin.from("receipts").upsert({
       trader_id: user.id, doc_no: r.id, kind: r.type, customer: r.customer || null, items, total: r.total,
-      pay_method: r.pay || null, used_pro: !r.wm, verify_code: verify, issued_on: r.date, issued_at: new Date(r.ts).toISOString(),
+      pay_method: r.pay || null, details: r.wb && typeof r.wb === "object" ? r.wb : {}, used_pro: !r.wm, verify_code: verify, issued_on: r.date, issued_at: new Date(r.ts).toISOString(),
     }, { onConflict: "trader_id,doc_no", ignoreDuplicates: true });
     (error ? rejected : accepted).push(r.id);
   }
