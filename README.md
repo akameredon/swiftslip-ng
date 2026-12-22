@@ -114,7 +114,7 @@ POST to `/functions/v1/trust-api` with a Supabase access token and JSON body:
 - `submit_reconciliation` / `review_reconciliation`
 - `list_events`
 
-The API is a backend foundation; it does not yet add a staff-management screen to the Touch UI. Keep staff access disabled until the owner has protected the account and the full UI/device acceptance tests are complete.
+The API and owner Trust Desk are deployed, but staff and lender release gates remain server-locked (\`staff_access_ready=false\`, \`lender_access_ready=false\`). The owner cannot enable invitations until staff sales, invite acceptance, device/offline behavior and role-isolation acceptance tests are complete. Lender access also requires the evidence package and independent review tests. Keep both disabled.
 
 ### Evidence limitations and launch gates
 
