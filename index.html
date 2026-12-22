@@ -209,6 +209,7 @@ function vHome(){
     '<button class="act" onclick="location.href=\'printer/\'"><span class="ic">🖨️</span><span>Printer Setup<small>Register a SwiftSlip bridge</small></span></button>' +
     '<button class="act" onclick="location.href=\'keypad/\'"><span class="ic">⌨️</span><span>Keypad Mode<small>Simple number-key screen</small></span></button>' +
     '<button class="act" onclick="secureAccount()"><span class="ic">🔐</span><span>Protect Account<small>' + (S.auth && S.auth.anonymous === false ? 'Email linked' : 'Secure your shop and receipts') + '</small></span></button>' +
+    '<button class="act" onclick="location.href=\'trust/\'"><span class="ic">🛡️</span><span>Trust & Staff Security<small>Staff roles, approvals and audit trail</small></span></button>' +
     '</div>' +
     '<div class="card"><b>Your 30-day journey: ' + d + ' of ' + CONFIG.STREAK_GOAL + ' days</b><div class="bar"><i style="width:' + pct + '%"></i></div><p class="mute">Make at least 1 receipt each day. At 30 days you can ask for a loan or grant.</p></div>' +
     (S.paid ? '<div class="card"><label for="logo" style="margin-top:0">Your shop logo (shows on Pro receipts)</label>' + (S.logo ? '<img alt="Your logo" src="' + S.logo + '" width="72" height="72" style="border-radius:50%;display:block;margin-bottom:8px">' : "") + '<input id="logo" type="file" accept="image/*" onchange="pickLogo(this)"></div>' : "") +
