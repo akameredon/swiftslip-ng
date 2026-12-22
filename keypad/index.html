@@ -206,7 +206,7 @@ document.addEventListener("keydown",e=>{
 window.addEventListener("online",()=>{setNotice("");});
 window.addEventListener("offline",()=>{setNotice("Offline. Cloud receipt creation needs internet. Existing SwiftSlip Touch receipts remain on this phone until sync.");});
 Object.assign(window,{home,editShop,saveShop,newSale,addProduct,removeItem,showAddItem,addManualItem,saveSale,printReceipt,recent,showReceipt,catalogue,showAddProduct,saveProduct,printers,openSheet,closeSheet,speakCurrent});
-boot();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(()=>{});\nboot();
 })();
 </script>
 </body></html>
