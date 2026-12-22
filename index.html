@@ -298,6 +298,7 @@ function vDone(){
   var isDoc = !!LAST.rec;
   return '<h1>' + (isDoc ? (LAST.rec.type === "waybill" ? "Waybill is ready" : "Receipt is ready") : "Your flyer is ready") + '</h1>' +
     '<img class="preview" alt="Picture ready to send" src="' + LAST.url + '">' +
+    (isDoc && cloudOn() ? '<button class="btn alt" onclick="queueLastPrint()">Send to SwiftSlip Printer</button><p class="mute">This sends a secure print request to your registered SwiftSlip printer bridge. It does not claim the paper has printed yet.</p>' : "") +
     '<button class="btn gold big" onclick="shareLast()">' + (isDoc ? "Send Receipt to Customer" : "Send on WhatsApp") + '</button>' +
     '<button class="btn" onclick="saveLast()">Save Picture to My Phone</button>' +
     '<button class="btn alt" onclick="go(\'home\')">Back to Home</button>' +
@@ -313,6 +314,36 @@ function shareLast(){
 function saveLast(){
   if (!LAST) return;
   var a = document.createElement("a"); a.href = LAST.url; a.download = LAST.fname; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* Queue a server-verified receipt for a registered SwiftSlip printer. */
+function queueLastPrint(){
+  if (!LAST || !LAST.rec || !cloudOn()) { toast("Connect SwiftSlip to the cloud before printing."); return; }
+  if (!navigator.onLine) { toast("Connect to the internet to send this print request."); return; }
+  toast("Preparing secure print request...");
+  syncNow().then(function(ok){
+    if (!ok) throw new Error("receipt_sync_failed");
+    return getSession();
+  }).then(function(tok){
+    var q = "/rest/v1/receipts?select=id&doc_no=eq." + encodeURIComponent(LAST.rec.id) + "&trader_id=eq." + encodeURIComponent(S.auth.uid) + "&limit=1";
+    return fetch(CONFIG.SUPABASE_URL + q, { headers: cloudHeaders(tok) }).then(function(r){
+      if (!r.ok) throw new Error("receipt_lookup_failed");
+      return r.json();
+    });
+  }).then(function(rows){
+    if (!rows || !rows.length) throw new Error("receipt_not_synced");
+    return getSession().then(function(tok){
+      return fetch(CONFIG.SUPABASE_URL + "/functions/v1/platform-api", {
+        method: "POST",
+        headers: Object.assign(cloudHeaders(tok), { "X-SwiftSlip-API-Version": "1" }),
+        body: JSON.stringify({ action: "queue_print", receipt_id: rows[0].id, idempotency_key: "print-" + S.deviceId.slice(0, 16) + "-" + LAST.rec.id })
+      }).then(function(r){ return r.json().then(function(j){ if (!r.ok || !j.ok) throw new Error(j.error && j.error.code || "print_queue_failed"); return j; }); });
+    });
+  }).then(function(){
+    toast("Print request queued. A connected SwiftSlip printer bridge must collect it.");
+  }).catch(function(){
+    toast("Could not queue this print request. Your receipt is still saved.");
+  });
 }
 
 /* ---------- picture drawing (plain canvas, works offline) ---------- */
