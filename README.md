@@ -34,3 +34,23 @@ Known limit: anonymous accounts live in the phone's browser storage. If a trader
 - `manifest.json`, `sw.js`, `icon-*.png` install and offline support
 - `supabase/schema.sql` tables, security rules, credit/agent/raffle functions (tested on Postgres 16)
 - `supabase/sync-receipts.ts`, `paystack-init.ts`, `paystack-webhook.ts` edge functions (not run against live Supabase or Paystack)
+
+
+## Production launch safety
+
+**Phone-only mode is a pilot, not a secure production deployment.** Browser storage and client-side JavaScript can be edited by a device owner. Do not treat locally stored balances, voucher redemption, agent notes, or commissions as authoritative financial records.
+
+Before accepting real customers or payments:
+
+- Configure a real checkout URL; never leave a generic homepage as the payment destination.
+- Keep Paystack secret keys and webhook secrets in Supabase Edge Function secrets only. Never put them in this repository or browser code.
+- Configure Supabase URL and public anon key, deploy the reviewed schema and Edge Functions, and enforce Row Level Security.
+- Keep agent credit loading and voucher issuance/redemption server-authoritative. Do not publish agent PINs or redeemable voucher codes in the client bundle.
+- Verify webhook signatures, transaction status, expected amount and currency, and idempotency before granting credits.
+- Test successful, failed, abandoned, duplicate, delayed-webhook, and mismatched-amount payment cases using Paystack test mode.
+- Confirm receipt sync does not lose records or grant duplicate credits after retries or reconnects.
+- Reconcile agent referrals and commissions against verified server-side events before paying commissions.
+- Test install, offline receipt creation, reconnect/sync, and service-worker update on real mobile browsers.
+- Replace sample support and partner contacts with verified numbers before enabling those links.
+
+A GitHub commit alone does not deploy the app or prove that Supabase, Paystack, webhooks, or mobile acceptance tests work. Treat launch as blocked until those checks pass.
