@@ -156,9 +156,10 @@ Deno.serve(async (req: Request) => {
     if (!isUuid(body.job_id) || !["printed", "failed"].includes(String(body.status))) {
       return fail("invalid_job_result", 400);
     }
+    const status = String(body.status);
     const update = {
-      status: body.status,
-      error_message: body.status === "failed" ? String(body.error_message || "printer_error").slice(0, 500) : null,
+      status,
+      error_message: status === "failed" ? String(body.error_message || "printer_error").slice(0, 500) : null,
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
