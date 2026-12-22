@@ -197,9 +197,10 @@ function saveShop(){
 /* ---------- HOME ---------- */
 function vHome(){
   var left = S.pro > 0 ? '<span class="chip">' + S.pro + ' Pro receipts left</span>' : '<span class="chip">' + S.free + ' free receipt' + (S.free === 1 ? "" : "s") + ' left</span>';
+  var accountBadge = S.auth && S.auth.anonymous === false && S.auth.email ? '<span class="chip">🔒 Account protected</span>' : '<span class="chip">🔐 Account not yet protected</span>';
   var sp = spinsAvailable(), d = activeDays(), pct = Math.min(100, Math.round(d / CONFIG.STREAK_GOAL * 100));
   return (isBirthday() ? '<div class="card" style="background:var(--gold);color:#1b1500;border-color:var(--gold)"><b>Happy Birthday, Boss!</b><button class="btn" onclick="birthdayFlyer()">Make My Birthday Flyer</button></div>' : "") +
-    '<div style="margin:10px 0">' + left + (S.paid ? ' <span class="chip">Pro shop</span>' : "") + '</div>' +
+    '<div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap">' + left + accountBadge + (S.paid ? ' <span class="chip">Pro shop</span>' : "") + '</div>' +
     '<div class="grid">' +
     '<button class="act main" onclick="newDoc(\'receipt\')"><span class="ic">' + ICONS.sales + '</span><span>Make Receipt<small>What did they buy?</small></span></button>' +
     '<button class="act" onclick="newDoc(\'waybill\')"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6h14v11H1zM15 10h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span>Make Waybill<small>Goods going to a customer</small></span></button>' +
