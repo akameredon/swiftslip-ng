@@ -193,7 +193,7 @@ async function printers(){
  screen="printers";render("<h1>Printers</h1><p>Loading…</p>","Printers");
  try{const list=(await api("list_printers")).printers||[];render('<h1>Registered printers</h1>'+
  (list.length?list.map(p=>'<div class="item"><b>'+esc(p.label)+'</b><p class="small">'+esc(p.connection_type)+' · '+(p.active?"Enabled":"Disabled")+'</p><p class="small">Last seen: '+(p.last_seen_at?new Date(p.last_seen_at).toLocaleString():"Not connected yet")+'</p></div>').join(""):'<div class="empty">No printer bridge registered yet.</div>')+
- '<p class="muted">Printer discovery and Bluetooth/USB drivers are still being developed. A registered printer is not proof that it is connected.</p><button class="secondary" onclick="home()">Back</button>',"Printers");}
+ '<p class="muted">Printer discovery and Bluetooth/USB drivers are still being developed. A registered printer is not proof that it is connected.</p><button class="primary" onclick="location.href='../printer/'">Set up printer bridge</button><button class="secondary" onclick="home()">Back</button>',"Printers");}
  catch(e){toast(e.message);}
 }
 function openSheet(html){document.getElementById("sheet").innerHTML=html;document.getElementById("shade").style.display="flex";}
