@@ -208,6 +208,7 @@ function vHome(){
     '<button class="act" onclick="openTopUp()"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span>Buy More Receipts<small>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</small></span></button>' +
     '<button class="act" onclick="location.href=\'printer/\'"><span class="ic">🖨️</span><span>Printer Setup<small>Register a SwiftSlip bridge</small></span></button>' +
     '<button class="act" onclick="location.href=\'keypad/\'"><span class="ic">⌨️</span><span>Keypad Mode<small>Simple number-key screen</small></span></button>' +
+    '<button class="act" onclick="secureAccount()"><span class="ic">🔐</span><span>Protect Account<small>' + (S.auth && S.auth.anonymous === false ? 'Email linked' : 'Secure your shop and receipts') + '</small></span></button>' +
     '</div>' +
     '<div class="card"><b>Your 30-day journey: ' + d + ' of ' + CONFIG.STREAK_GOAL + ' days</b><div class="bar"><i style="width:' + pct + '%"></i></div><p class="mute">Make at least 1 receipt each day. At 30 days you can ask for a loan or grant.</p></div>' +
     (S.paid ? '<div class="card"><label for="logo" style="margin-top:0">Your shop logo (shows on Pro receipts)</label>' + (S.logo ? '<img alt="Your logo" src="' + S.logo + '" width="72" height="72" style="border-radius:50%;display:block;margin-bottom:8px">' : "") + '<input id="logo" type="file" accept="image/*" onchange="pickLogo(this)"></div>' : "") +
@@ -675,9 +676,71 @@ function getSession(){
   var url = CONFIG.SUPABASE_URL + "/auth/v1/" + (a && a.refresh ? "token?grant_type=refresh_token" : "signup"), body = a && a.refresh ? { refresh_token: a.refresh } : {};
   return fetch(url, { method: "POST", headers: cloudHeaders(), body: JSON.stringify(body) }).then(function(r){ return r.json().then(function(j){
     if (!r.ok || !j.access_token) { if (a && a.refresh) { S.auth = null; save(); } throw new Error("auth"); }
-    S.auth = { access: j.access_token, refresh: j.refresh_token, exp: now + (j.expires_in || 3600) * 1000, uid: j.user && j.user.id }; save(); return S.auth.access;
+    S.auth = { access: j.access_token, refresh: j.refresh_token, exp: now + (j.expires_in || 3600) * 1000, uid: j.user && j.user.id, email: j.user && j.user.email, anonymous: j.user && j.user.is_anonymous }; save(); return S.auth.access;
   }); });
 }
+function refreshAuthSession(){
+  var a = S.auth;
+  if (!a || !a.refresh) return Promise.reject(new Error("No recoverable session. Keep this browser signed in and contact support before clearing its data."));
+  return fetch(CONFIG.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST", headers: cloudHeaders(), body: JSON.stringify({ refresh_token: a.refresh })
+  }).then(function(r){ return r.json().then(function(j){
+    if (!r.ok || !j.access_token) throw new Error("Could not refresh your account session.");
+    S.auth = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000,
+      uid: j.user && j.user.id, email: j.user && j.user.email, anonymous: j.user && j.user.is_anonymous };
+    save(); return S.auth.access;
+  }); });
+}
+function secureAccount(){
+  if (!cloudOn()) { toast("Connect to SwiftSlip first."); return; }
+  if (S.auth && S.auth.anonymous === false && S.auth.email) {
+    modal('<h1>Set or update your account password</h1><p>Your email is linked. Choose a strong password so you can sign in on another device.</p>' +
+      '<label for="accountPass">New password</label><input id="accountPass" type="password" minlength="10" autocomplete="new-password" placeholder="At least 10 characters">' +
+      '<p id="accountErr" class="err"></p><button class="btn gold big" onclick="setAccountPassword()">Save Password</button>' +
+      '<button class="btn alt" onclick="refreshAccountStatus()">I have confirmed my email</button><button class="btn alt" onclick="closeModal()">Close</button>');
+  } else {
+    modal('<h1>Protect your SwiftSlip account</h1><p>Your current SwiftSlip session is anonymous. Link an email address to this same account so your shop and receipts remain recoverable.</p>' +
+      '<label for="accountEmail">Your email address</label><input id="accountEmail" type="email" autocomplete="email" placeholder="you@example.com">' +
+      '<p class="mute">Do not use an email that already belongs to another SwiftSlip account. We must keep your existing trader and receipt records on this account.</p>' +
+      '<p id="accountErr" class="err"></p><button class="btn gold big" onclick="linkAccountEmail()">Send Verification Email</button>' +
+      '<button class="btn alt" onclick="refreshAccountStatus()">I already confirmed my email</button><button class="btn alt" onclick="closeModal()">Close</button>');
+  }
+}
+function linkAccountEmail(){
+  var email = $("accountEmail").value.trim().toLowerCase();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) { $("accountErr").textContent = "Enter a valid email address."; return; }
+  getSession().then(function(tok){
+    return fetch(CONFIG.SUPABASE_URL + "/auth/v1/user", {
+      method: "PUT", headers: cloudHeaders(tok), body: JSON.stringify({ email: email })
+    }).then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.msg || j.message || j.error_description || j.code || "Could not link email."); return j; }); });
+  }).then(function(j){
+    if (j.user) { S.auth.email = j.user.email || email; S.auth.anonymous = j.user.is_anonymous; save(); }
+    modal('<h1>Check your email</h1><p>Supabase has been asked to link <b>' + esc(email) + '</b> to this existing SwiftSlip account. Open the confirmation email, approve the change, return to this browser and tap the button below.</p>' +
+      '<button class="btn gold big" onclick="refreshAccountStatus()">I have confirmed my email</button><button class="btn alt" onclick="closeModal()">Close</button>');
+  }).catch(function(e){ $("accountErr").textContent = e.message.indexOf("email_exists") >= 0 || e.message.indexOf("already") >= 0 ? "That email already belongs to an account. Do not create another account; sign in to the existing account and arrange a safe data migration." : e.message; });
+}
+function refreshAccountStatus(){
+  refreshAuthSession().then(function(){
+    if (S.auth && S.auth.anonymous === false && S.auth.email) {
+      modal('<h1>Email confirmed</h1><p>Your existing SwiftSlip account is now linked to <b>' + esc(S.auth.email) + '</b>. Your trader and receipt records stay on the same account. Set a password next.</p>' +
+        '<label for="accountPass">Create a password</label><input id="accountPass" type="password" minlength="10" autocomplete="new-password" placeholder="At least 10 characters">' +
+        '<p id="accountErr" class="err"></p><button class="btn gold big" onclick="setAccountPassword()">Save Password</button>');
+    } else {
+      $("accountErr").textContent = "Email is not confirmed yet. Open the confirmation link first, then try again.";
+    }
+  }).catch(function(e){ $("accountErr").textContent = e.message; });
+}
+function setAccountPassword(){
+  var password = $("accountPass").value;
+  if (password.length < 10) { $("accountErr").textContent = "Use at least 10 characters."; return; }
+  refreshAuthSession().then(function(tok){
+    if (S.auth.anonymous !== false) throw new Error("Confirm your email first.");
+    return fetch(CONFIG.SUPABASE_URL + "/auth/v1/user", { method: "PUT", headers: cloudHeaders(tok), body: JSON.stringify({ password: password }) });
+  }).then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.msg || j.message || "Password could not be saved."); return j; }); })
+    .then(function(){ toast("Your SwiftSlip account now has a password."); closeModal(); render(); })
+    .catch(function(e){ $("accountErr").textContent = e.message; });
+}
+
 function cloudCall(path, body){
   return getSession().then(function(tok){ return fetch(CONFIG.SUPABASE_URL + path, { method: "POST", headers: cloudHeaders(tok), body: JSON.stringify(body || {}) }); })
     .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error((j && (j.message || j.error)) || "cloud"); return j; }); });
