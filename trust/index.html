@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b7a3e">
+<title>SwiftSlip Trust Desk</title>
+<style>
+:root{color-scheme:light;--green:#0b7a3e;--dark:#10201a;--bg:#eef4f0;--card:#fff;--line:#c3d1c8;--muted:#52675d;--gold:#ffc20e;--red:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--dark);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:auto;padding:18px 15px 50px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:27px;margin:4px 0}h2{font-size:20px;margin:0 0 10px}
+p{margin:6px 0}.muted{color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric{background:#f5f8f6;border:1px solid var(--line);border-radius:12px;padding:12px}
+.metric b{display:block;font-size:25px}.metric span{font-size:13px;color:var(--muted)}
+button,.button{border:0;border-radius:11px;padding:11px 15px;background:var(--green);color:white;font:inherit;font-weight:750;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+button.secondary,.button.secondary{background:#fff;color:var(--green);border:1px solid var(--green)}
+button.danger{background:var(--red)}button.gold{background:var(--gold);color:#241d00}
+button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+label{display:block;font-weight:700;margin:10px 0 5px}
+input,select,textarea{width:100%;border:1px solid #9bad9f;border-radius:10px;padding:11px;font:inherit;background:white;min-height:44px}
+textarea{min-height:75px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.status{padding:12px;border-radius:11px;background:#fff7d9;border:1px solid #ead17b}
+.status.good{background:#e5f5e9;border-color:#9acba7}
+.status.bad{background:#fff0ee;border-color:#e4aaa4}
+.list{display:grid;gap:9px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.itemhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:800;background:#e5eee8;border-radius:99px;padding:3px 8px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+.hidden{display:none!important}#message{position:sticky;top:8px;z-index:5;padding:10px 12px;border-radius:10px;background:#10201a;color:#fff;margin:10px 0;display:none}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.row{grid-template-columns:1fr}header h1{font-size:23px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="muted">SWIFTSLIP NG · OWNER CONTROL</div><h1>Trust & Financial Integrity</h1></div><a class="button secondary" href="../">Back to SwiftSlip</a></header>
+<div id="message" role="status" aria-live="polite"></div>
+<section id="gate" class="card">
+<h2>Secure the owner account first</h2>
+<p>This control room requires the original shop owner to have a permanent, verified account. It does not create a second shop or move your records.</p>
+<p class="muted">Return to SwiftSlip Touch, open <b>Protect Account</b>, link and confirm your email, then return here. Keep this browser signed in until the account is protected.</p>
+<a class="button" href="../">Open SwiftSlip Touch</a>
+</section>
+<section id="dashboard" class="hidden">
+<div class="card">
+<div id="accessStatus" class="status">Checking security status…</div>
+<div class="grid" style="margin-top:12px">
+<div class="metric"><b id="staffCount">0</b><span>Staff invitations / accounts</span></div>
+<div class="metric"><b id="eventCount">0</b><span>Audit events recorded</span></div>
+<div class="metric"><b id="approvalCount">0</b><span>Pending approvals</span></div>
+<div class="metric"><b id="reconCount">0</b><span>Unreviewed reconciliations</span></div>
+</div>
+<div class="actions">
+<button id="staffToggle" class="gold" onclick="toggleStaff()">Enable staff access</button>
+<button id="lenderToggle" class="secondary" onclick="toggleLender()">Enable lender access</button>
+<button class="secondary" onclick="refreshAll()">Refresh</button>
+</div>
+<p class="muted">Staff and lender access remain off until you explicitly enable them. Disabling access blocks staff API operations; it does not delete records.</p>
+</div>
+<div class="card">
+<h2>Invite a staff member</h2>
+<p class="muted">Manager supervises; cashier records sales; auditor reads records; lender receives read-only access. The invitee must accept using a permanent verified account.</p>
+<label for="staffEmail">Staff email</label><input id="staffEmail" type="email" autocomplete="email" placeholder="staff@example.com">
+<label for="staffRole">Role</label><select id="staffRole"><option value="cashier">Cashier — create sales, see own sales</option><option value="manager">Manager — supervise and approve other staff</option><option value="auditor">Auditor — read-only review</option><option value="lender">Lender — read-only, only when lender access is enabled</option></select>
+<div class="actions"><button onclick="inviteStaff()">Send invitation</button></div>
+</div>
+<div class="card"><h2>Staff access list</h2><div id="members" class="list"><p class="muted">No staff invitations or accounts.</p></div></div>
+<div class="card"><h2>Approval queue</h2><div id="approvals" class="list"><p class="muted">No pending approvals.</p></div></div>
+<div class="card"><h2>Cash reconciliation</h2>
+<p class="muted">Submit a daily or selected-period reconciliation. A different manager/owner must review it; the submitter cannot approve their own figures.</p>
+<div class="row"><div><label for="periodStart">Period start</label><input type="date" id="periodStart"></div><div><label for="periodEnd">Period end</label><input type="date" id="periodEnd"></div></div>
+<div class="row"><div><label for="expectedCash">Expected cash (₦)</label><input type="number" min="0" step=".01" id="expectedCash" value="0"></div><div><label for="countedCash">Counted cash (₦)</label><input type="number" min="0" step=".01" id="countedCash" value="0"></div></div>
+<div class="row"><div><label for="expectedTransfer">Expected transfer (₦)</label><input type="number" min="0" step=".01" id="expectedTransfer" value="0"></div><div><label for="countedTransfer">Counted transfer (₦)</label><input type="number" min="0" step=".01" id="countedTransfer" value="0"></div></div>
+<div class="row"><div><label for="expectedCard">Expected card (₦)</label><input type="number" min="0" step=".01" id="expectedCard" value="0"></div><div><label for="countedCard">Counted card (₦)</label><input type="number" min="0" step=".01" id="countedCard" value="0"></div></div>
+<label for="reconNotes">Notes / explanation</label><textarea id="reconNotes" placeholder="Explain any difference or unusual event"></textarea>
+<div class="actions"><button onclick="submitRecon()">Submit reconciliation</button></div>
+<div id="reconciliations" class="list" style="margin-top:12px"></div>
+</div>
+<div class="card"><h2>Immutable audit trail</h2><p class="muted">New server-received sales and security actions are recorded here. A hash chain is tamper-evident, but independent backups and signed external checkpoints are still required for lender-grade assurance.</p><div id="events" class="list"><p class="muted">No events yet.</p></div></div>
+<div class="card"><h2>Evidence quality</h2><p><b>Server received</b> confirms a record reached SwiftSlip and passed structural checks. It does not prove a customer paid.</p><p><b>Staff reported</b> is a claim entered by staff. Provider-confirmed, bank-reconciled and independently reviewed evidence must be matched to external records.</p><p id="legacyCount" class="muted"></p></div>
+</section>
+</main>
+<script>
+var SUPABASE_URL="https://czcyhsczvccqhaibocix.supabase.co";
+var ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6Y3loc2N6dmNjcWhhaWJvY2l4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDQwODMsImV4cCI6MjExMzUyMDA4M30.1wGIiUQWceKCfnzYb9RP2B90XFdwvuBLbBne9XNAdy4";
+var STORE_KEY="swiftslip.v1", state=null, trust=null;
+function el(id){return document.getElementById(id)}
+function say(s){var m=el("message");m.textContent=s;m.style.display="block";setTimeout(function(){m.style.display="none"},5000)}
+function readState(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"null")}catch(e){return null}}
+function saveState(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state))}catch(e){}}
+function headers(tok){return {"apikey":ANON_KEY,"Authorization":"Bearer "+tok,"Content-Type":"application/json"}}
+async function getToken(){
+ state=readState();
+ if(!state||!state.auth||!state.auth.access)throw new Error("No SwiftSlip session found. Open SwiftSlip Touch and sign in first.");
+ var a=state.auth;
+ if(a.exp>Date.now()+60000)return a.access;
+ if(!a.refresh)throw new Error("Your session cannot be refreshed. Do not clear browser data; return to SwiftSlip Touch.");
+ var r=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"apikey":ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:a.refresh})});
+ var j=await r.json();if(!r.ok||!j.access_token)throw new Error("Could not refresh the SwiftSlip session.");
+ state.auth={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user&&j.user.id,email:j.user&&j.user.email,anonymous:j.user&&j.user.is_anonymous};saveState();return state.auth.access;
+}
+async function call(action,data){
+ var tok=await getToken();
+ var r=await fetch(SUPABASE_URL+"/functions/v1/trust-api",{method:"POST",headers:headers(tok),body:JSON.stringify(Object.assign({action:action},data||{}))});
+ var j=await r.json();if(!r.ok||!j.ok){var e=j.error||{};throw new Error(e.code||e.message||"Request failed");}return j.data||{};
+}
+function money(n){return "₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2})}
+function safe(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+async function refreshAll(){
+ try{
+  trust=await call("trust_status");
+  el("gate").classList.add("hidden");el("dashboard").classList.remove("hidden");
+  var on=trust.staff_access_enabled;
+  el("accessStatus").className="status "+(on?"good":"");
+  el("accessStatus").textContent="Staff access is "+(on?"ENABLED":"DISABLED")+" · Lender access is "+(trust.lender_access_enabled?"ENABLED":"DISABLED")+". Owner account is permanent and verified.";
+  el("staffCount").textContent=trust.staff_count||0;el("eventCount").textContent=trust.event_count||0;
+  el("approvalCount").textContent=trust.pending_approvals||0;el("reconCount").textContent=trust.unreconciled_periods||0;
+  el("staffToggle").textContent=on?"Disable staff access":"Enable staff access";
+  el("staffToggle").className=on?"danger":"gold";
+  el("lenderToggle").textContent=trust.lender_access_enabled?"Disable lender access":"Enable lender access";
+  el("legacyCount").textContent=(trust.legacy_unverified_receipts||0)+" older receipt(s) are marked legacy/unverified because their original creator and payment evidence cannot be proven retroactively.";
+  renderMembers(trust.staff||[]);
+  await Promise.all([loadEvents(),loadApprovals(),loadReconciliations()]);
+ }catch(e){
+  el("dashboard").classList.add("hidden");el("gate").classList.remove("hidden");
+  if(e.message==="permanent_account_required")say("Protect the existing owner account before using staff controls.");
+  else say(e.message);
+ }
+}
+function renderMembers(items){
+ el("members").innerHTML=items.length?items.map(function(m){
+  var actions="";
+  if(m.status==="active")actions='<button class="danger" onclick="memberStatus(\''+m.id+'\',\'suspended\')">Suspend</button> <button class="secondary" onclick="memberStatus(\''+m.id+'\',\'revoked\')">Revoke</button>';
+  else if(m.status==="suspended")actions='<button onclick="memberStatus(\''+m.id+'\',\'active\')">Reactivate</button> <button class="danger" onclick="memberStatus(\''+m.id+'\',\'revoked\')">Revoke</button>';
+  return '<div class="item"><div class="itemhead"><b>'+safe(m.invited_email)+'</b><span class="tag">'+safe(m.role)+' · '+safe(m.status)+'</span></div><div class="muted">Invited '+new Date(m.created_at).toLocaleString()+'</div><div class="actions">'+actions+'</div></div>';
+ }).join(""):'<p class="muted">No staff invitations or accounts.</p>';
+}
+async function toggleStaff(){try{await call("set_staff_access",{enabled:!trust.staff_access_enabled});say("Staff access setting updated.");await refreshAll()}catch(e){say(e.message)}}
+async function toggleLender(){try{await call("set_lender_access",{enabled:!trust.lender_access_enabled});say("Lender access setting updated.");await refreshAll()}catch(e){say(e.message)}}
+async function inviteStaff(){
+ var email=el("staffEmail").value.trim(),role=el("staffRole").value;
+ if(!email){say("Enter a staff email.");return}
+ try{await call("invite_staff",{email:email,role:role});el("staffEmail").value="";say("Invitation sent to "+email);await refreshAll()}catch(e){say(e.message)}
+}
+async function memberStatus(id,status){if(!confirm("Change this staff member to "+status+"?"))return;try{await call("set_staff_status",{membership_id:id,status:status});say("Staff status updated.");await refreshAll()}catch(e){say(e.message)}}
+async function loadEvents(){
+ try{var d=await call("list_events",{limit:80});var a=d.events||[];
+ el("events").innerHTML=a.length?a.map(function(x){return '<div class="item"><div class="itemhead"><b>#'+x.sequence+' · '+safe(x.action)+'</b><span class="tag">'+safe(x.family)+'</span></div><div>'+safe(x.entity_type)+' '+safe(x.entity_id||"")+(x.amount==null?"":" · "+money(x.amount))+'</div><div class="muted">'+new Date(x.occurred_at).toLocaleString()+' · '+safe(x.source)+' · '+safe(x.actor_user_id||"")+'</div></div>'}).join(""):'<p class="muted">No events recorded yet. New sales will append to this ledger.</p>';
+ }catch(e){el("events").innerHTML='<p class="muted">'+safe(e.message)+'</p>'}
+}
+async function loadApprovals(){
+ try{var d=await call("list_approvals",{limit:50});var a=d.approvals||[];
+ el("approvals").innerHTML=a.length?a.map(function(x){
+ var can=(x.status==="pending"&&x.requested_by!==state.auth.uid&&["owner","manager"].includes("owner"));
+ return '<div class="item"><div class="itemhead"><b>'+safe(x.request_type.replace(/_/g," "))+'</b><span class="tag">'+safe(x.status)+'</span></div><div>'+safe(x.reason)+'</div><div class="muted">'+(x.amount==null?"":money(x.amount)+" · ") +new Date(x.created_at).toLocaleString()+'</div></div>';
+ }).join(""):'<p class="muted">No approval requests.</p>';
+ }catch(e){el("approvals").innerHTML='<p class="muted">'+safe(e.message)+'</p>'}
+}
+async function loadReconciliations(){
+ try{var d=await call("list_reconciliations",{limit:30});var a=d.reconciliations||[];
+ el("reconciliations").innerHTML=a.length?a.map(function(x){
+ var variance=(Number(x.counted_cash)-Number(x.expected_cash))+(Number(x.counted_transfer)-Number(x.expected_transfer))+(Number(x.counted_card)-Number(x.expected_card));
+ var controls=x.status==="submitted"&&x.submitted_by!==state.auth.uid?'<div class="actions"><button onclick="reviewRecon(\''+x.id+'\',\'reviewed\')">Review / confirm</button><button class="danger" onclick="reviewRecon(\''+x.id+'\',\'disputed\')">Dispute</button></div>':"";
+ return '<div class="item"><div class="itemhead"><b>'+safe(x.period_start)+' to '+safe(x.period_end)+'</b><span class="tag">'+safe(x.status)+'</span></div><div>Cash '+money(x.counted_cash)+' / '+money(x.expected_cash)+' · Transfer '+money(x.counted_transfer)+' / '+money(x.expected_transfer)+' · Card '+money(x.counted_card)+' / '+money(x.expected_card)+'</div><div><b>Variance: '+money(variance)+'</b></div><div class="muted">'+safe(x.notes||"")+'</div>'+controls+'</div>';
+ }).join(""):'<p class="muted">No reconciliations submitted yet.</p>';
+ }catch(e){el("reconciliations").innerHTML='<p class="muted">'+safe(e.message)+'</p>'}
+}
+async function submitRecon(){
+ var data={period_start:el("periodStart").value,period_end:el("periodEnd").value,expected_cash:el("expectedCash").value,counted_cash:el("countedCash").value,expected_transfer:el("expectedTransfer").value,counted_transfer:el("countedTransfer").value,expected_card:el("expectedCard").value,counted_card:el("countedCard").value,notes:el("reconNotes").value};
+ try{var r=await call("submit_reconciliation",data);say("Reconciliation submitted. Variance: "+money(r.variance));await refreshAll()}catch(e){say(e.message)}
+}
+async function reviewRecon(id,decision){if(!confirm("Record this reconciliation as "+decision+"?"))return;try{await call("review_reconciliation",{reconciliation_id:id,decision:decision,review_note:"Reviewed in SwiftSlip Trust Desk"});say("Review recorded.");await refreshAll()}catch(e){say(e.message)}}
+(function init(){
+ var today=new Date().toISOString().slice(0,10);el("periodStart").value=today;el("periodEnd").value=today;
+ state=readState();
+ if(!state||!state.auth){say("Open SwiftSlip Touch in this browser first.");return}
+ refreshAll();
+})();
+</script>
+</body>
+</html>
