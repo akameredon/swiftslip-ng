@@ -1,4 +1,5 @@
 -- SwiftSlip shared Core tables. Applied to project czcyhsczvccqhaibocix on 2026-12-22.
+alter table public.receipts add column if not exists details jsonb not null default '{}'::jsonb;
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
   trader_id uuid not null references public.traders(id) on delete cascade,
