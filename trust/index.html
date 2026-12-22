@@ -72,6 +72,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 <div class="actions"><button onclick="inviteStaff()">Send invitation</button></div>
 </div>
 <div class="card"><h2>Staff access list</h2><div id="members" class="list"><p class="muted">No staff invitations or accounts.</p></div></div>
+<div class="card"><h2>Staff spending allowances</h2>
+<p class="muted">Set a separate spending budget and daily cap for each active cashier or manager. These are spending controls, not stored money. No bank transfer is made by SwiftSlip.</p>
+<label for="spendStaff">Staff member</label><select id="spendStaff"><option value="">Choose active staff</option></select>
+<div class="row"><div><label for="spendBudget">Total allowance (₦)</label><input id="spendBudget" type="number" min="0.01" step=".01" placeholder="e.g. 50000"></div><div><label for="spendDaily">Daily limit (₦)</label><input id="spendDaily" type="number" min="0.01" step=".01" placeholder="e.g. 5000"></div></div>
+<label for="spendCategories">Allowed categories (comma-separated)</label><input id="spendCategories" placeholder="stock, transport, repairs, utilities">
+<div class="actions"><button onclick="saveSpendWallet()">Save / update allowance</button><a class="button secondary" href="../staff-spend/">Open staff spending portal</a></div>
+<div id="spendWallets" class="list" style="margin-top:12px"></div>
+<h3>Expense review queue</h3><div id="spendExpenses" class="list"><p class="muted">No expenses loaded.</p></div>
+</div>
 <div class="card"><h2>Approval queue</h2><div id="approvals" class="list"><p class="muted">No pending approvals.</p></div></div>
 <div class="card"><h2>Cash reconciliation</h2>
 <p class="muted">Submit a daily or selected-period reconciliation. A different manager/owner must review it; the submitter cannot approve their own figures.</p>
@@ -129,7 +138,7 @@ async function refreshAll(){
   el("lenderToggle").disabled=!trust.lender_access_enabled&&!trust.lender_access_ready;
   el("legacyCount").textContent=(trust.legacy_unverified_receipts||0)+" older receipt(s) are marked legacy/unverified because their original creator and payment evidence cannot be proven retroactively.";
   renderMembers(trust.staff||[]);
-  await Promise.all([loadEvents(),loadApprovals(),loadReconciliations()]);
+  await Promise.all([loadEvents(),loadApprovals(),loadReconciliations(),loadStaffSpend()]);
  }catch(e){
   el("dashboard").classList.add("hidden");el("gate").classList.remove("hidden");
   if(e.message==="permanent_account_required")say("Protect the existing owner account before using staff controls.");
@@ -144,6 +153,33 @@ function renderMembers(items){
   return '<div class="item"><div class="itemhead"><b>'+safe(m.invited_email)+'</b><span class="tag">'+safe(m.role)+' · '+safe(m.status)+'</span></div><div class="muted">Invited '+new Date(m.created_at).toLocaleString()+'</div><div class="actions">'+actions+'</div></div>';
  }).join(""):'<p class="muted">No staff invitations or accounts.</p>';
 }
+
+async function loadStaffSpend(){
+ try{
+  var d=await call("list_staff_spend",{limit:100}), wallets=d.wallets||[], expenses=d.expenses||[];
+  var active=(trust.staff||[]).filter(function(m){return m.status==="active"&&(m.role==="cashier"||m.role==="manager")});
+  el("spendStaff").innerHTML='<option value="">Choose active staff</option>'+active.map(function(m){return '<option value="'+safe(m.id)+'">'+safe(m.invited_email)+' · '+safe(m.role)+'</option>'}).join("");
+  el("spendWallets").innerHTML=wallets.length?wallets.map(function(w){
+   var who=w.staff?w.staff.invited_email:"Staff member";
+   return '<div class="item"><div class="itemhead"><b>'+safe(who)+'</b><span class="tag">'+(w.active?"ACTIVE":"PAUSED")+'</span></div><div>Allowance '+money(w.allocated_budget)+' · Spent '+money(w.spent_total)+' · Remaining '+money(Number(w.allocated_budget)-Number(w.spent_total))+'</div><div class="muted">Daily cap '+money(w.daily_limit)+' · Categories '+safe((w.categories||[]).join(", ")||"Any")+'</div></div>';
+  }).join(""):'<p class="muted">No spending allowances assigned yet.</p>';
+  el("spendExpenses").innerHTML=expenses.length?expenses.map(function(x){
+   var who=(trust.staff||[]).find(function(m){return m.user_id===x.staff_user_id});
+   var controls=x.status==="pending"&&x.staff_user_id!==state.auth.uid?'<div class="actions"><button onclick="decideSpend(\''+x.id+'\',\'approved\')">Approve expense</button><button class="danger" onclick="decideSpend(\''+x.id+'\',\'rejected\')">Reject</button></div>':"";
+   return '<div class="item"><div class="itemhead"><b>'+money(x.amount)+' · '+safe(x.category)+'</b><span class="tag">'+safe(x.status)+'</span></div><div>'+safe(x.merchant)+' — '+safe(x.purpose)+'</div><div class="muted">'+safe(who?who.invited_email:x.staff_user_id)+' · '+new Date(x.created_at).toLocaleString()+' · Ref '+safe(x.receipt_reference||"not supplied")+'</div>'+controls+'</div>';
+  }).join(""):'<p class="muted">No staff expenses submitted.</p>';
+ }catch(e){el("spendWallets").innerHTML='<p class="muted">'+safe(e.message)+'</p>';el("spendExpenses").innerHTML="";}
+}
+async function saveSpendWallet(){
+ var data={membership_id:el("spendStaff").value,allocated_budget:el("spendBudget").value,daily_limit:el("spendDaily").value,categories:el("spendCategories").value.split(",").map(function(x){return x.trim().toLowerCase()}).filter(Boolean),active:true};
+ if(!data.membership_id){say("Choose an active staff member.");return;}
+ try{await call("set_spend_wallet",data);say("Staff spending allowance saved.");await loadStaffSpend();}catch(e){say(e.message);}
+}
+async function decideSpend(id,decision){
+ if(!confirm((decision==="approved"?"Approve":"Reject")+" this staff expense? Approval records the expense against the allowance; it does not send money."))return;
+ try{await call("decide_staff_spend",{expense_id:id,decision:decision,review_note:"Reviewed in SwiftSlip Trust Desk"});say("Expense decision recorded.");await loadStaffSpend();await loadEvents();}catch(e){say(e.message);}
+}
+
 async function toggleStaff(){try{await call("set_staff_access",{enabled:!trust.staff_access_enabled});say("Staff access setting updated.");await refreshAll()}catch(e){say(e.message)}}
 async function toggleLender(){try{await call("set_lender_access",{enabled:!trust.lender_access_enabled});say("Lender access setting updated.");await refreshAll()}catch(e){say(e.message)}}
 async function inviteStaff(){
