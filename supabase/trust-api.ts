@@ -299,6 +299,25 @@ Deno.serve(async (req: Request) => {
     return json({ok:true,data:{reconciliation:data}});
   }
 
+  if (action === "list_approvals") {
+    if (!requireStaffEnabled(ctx) || !requireRole(ctx, ["owner","manager","cashier","auditor"])) return fail("role_not_permitted",403);
+    let query=admin.from("approval_requests").select("id,request_type,requested_by,decided_by,status,receipt_id,amount,reason,request_data,decision_note,created_at,decided_at")
+      .eq("business_id",ctx.businessId).order("created_at",{ascending:false}).limit(Math.min(Math.max(Number(body.limit)||50,1),100));
+    if(ctx.role==="cashier") query=query.eq("requested_by",user.id);
+    const {data,error}=await query;
+    if(error)return fail("approval_list_failed",500);
+    return json({ok:true,data:{approvals:data||[]}});
+  }
+
+  if (action === "list_reconciliations") {
+    if (!requireStaffEnabled(ctx) || !requireRole(ctx, ["owner","manager","auditor","lender"])) return fail("role_not_permitted",403);
+    const {data,error}=await admin.from("cash_reconciliations")
+      .select("id,period_start,period_end,submitted_by,reviewed_by,status,expected_cash,counted_cash,expected_transfer,counted_transfer,expected_card,counted_card,notes,review_note,created_at,reviewed_at")
+      .eq("business_id",ctx.businessId).order("period_start",{ascending:false}).limit(Math.min(Math.max(Number(body.limit)||50,1),100));
+    if(error)return fail("reconciliation_list_failed",500);
+    return json({ok:true,data:{reconciliations:data||[]}});
+  }
+
   if (action === "list_events") {
     if (!requireStaffEnabled(ctx) || !requireRole(ctx, ["owner","manager","cashier","auditor","lender"])) return fail("role_not_permitted",403);
     let query=admin.from("business_events").select("id,sequence,actor_user_id,family,action,entity_type,entity_id,amount,currency,source,details,occurred_at,previous_hash,event_hash")
