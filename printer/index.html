@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#075c35"><title>SwiftSlip Printer Setup</title>
+<style>
+:root{--green:#075c35;--gold:#ffcc38;--bg:#f1f6f2;--ink:#12251b;--line:#b9cbbf}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Arial,sans-serif}
+main{max-width:600px;margin:auto;padding:18px}header{background:var(--green);color:white;padding:18px;font-weight:800;font-size:24px}
+h1{font-size:27px}h2{font-size:21px}.card{background:white;border:2px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+label{display:block;font-weight:700;margin:12px 0 5px}input,textarea{width:100%;min-height:54px;border:2px solid var(--line);border-radius:12px;padding:12px;font:18px Arial}
+button{width:100%;min-height:56px;border:0;border-radius:14px;background:var(--green);color:#fff;font:800 19px Arial;margin-top:10px;padding:12px}
+button.alt{background:white;border:2px solid var(--green);color:var(--green)}button.danger{background:#fff;color:#a51d24;border:2px solid #a51d24}
+small,.muted{color:#4b6255;font-size:15px}.token{font:14px monospace;min-height:90px;overflow-wrap:anywhere}
+</style></head><body>
+<header>🖨️ SwiftSlip Printer Setup</header><main>
+<h1>Connect your printer bridge</h1>
+<p class="muted">Register a secure bridge identity. The bridge computer uses its one-time token to collect print jobs for this shop.</p>
+<div id="status" class="card">Checking your SwiftSlip sign-in…</div>
+<section id="setup" hidden>
+<div class="card"><h2>Register a bridge</h2>
+<label for="label">Give this bridge a name</label><input id="label" maxlength="80" value="Shop printer bridge" placeholder="e.g. Counter printer">
+<button onclick="registerBridge()">Register printer bridge</button>
+<p class="muted">Registering creates a credential for the bridge. It does not discover or pair a physical printer by itself.</p></div>
+<div id="newToken" class="card" hidden><h2>Copy this token now</h2><p>It is shown only once. Store it privately on the computer running the bridge.</p><textarea id="tokenValue" class="token" readonly></textarea><button onclick="copyToken()">Copy bridge token</button><button class="alt" onclick="hideToken()">I have saved it</button></div>
+<div class="card"><h2>Your registered bridges</h2><div id="devices">Loading…</div></div>
+<div class="card"><h2>Next step</h2><p>Install and run the LAN ESC/POS bridge on a computer connected to a supported network printer.</p><a href="../bridge/README.md">Read bridge setup instructions</a></div>
+</section>
+</main><script>
+const URL_BASE="https://czcyhsczvccqhaibocix.supabase.co",ANON="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6Y3loc2N6dmNjcWhhaWJvY2l4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDQwODMsImV4cCI6MjExMzUyMDA4M30.1wGIiUQWceKCfnzYb9RP2B90XFdwvuBLbBne9XNAdy4";
+let session=null;
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function accessToken(){
+ let state={};try{state=JSON.parse(localStorage.getItem("swiftslip.v1")||"{}");}catch(e){}
+ session=state.auth||null;
+ if(session?.access&&session.exp>Date.now()+60000)return session.access;
+ if(!session?.refresh)throw new Error("Open SwiftSlip in this browser and sign in first.");
+ const r=await fetch(URL_BASE+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"apikey":ANON,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:session.refresh})});
+ const j=await r.json();if(!r.ok||!j.access_token)throw new Error("Your SwiftSlip session expired. Sign in again in the main app.");
+ session={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user?.id};
+ state.auth=session;localStorage.setItem("swiftslip.v1",JSON.stringify(state));return session.access;
+}
+async function call(action,body={}){
+ const t=await accessToken();const r=await fetch(URL_BASE+"/functions/v1/platform-api",{method:"POST",headers:{"apikey":ANON,"Authorization":"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({action,...body})});
+ const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error?.code||"Request failed");return j.data||{};
+}
+function status(message){document.getElementById("status").textContent=message;}
+async function loadDevices(){
+ const list=(await call("list_printers")).printers||[];
+ document.getElementById("devices").innerHTML=list.length?list.map(p=>'<div class="card"><b>'+esc(p.label)+'</b><p class="muted">'+esc(p.connection_type)+' · '+(p.active?"Enabled":"Revoked")+'</p><p class="muted">Last seen: '+(p.last_seen_at?new Date(p.last_seen_at).toLocaleString():"Not connected yet")+'</p>'+(p.active?'<button class="danger" onclick="revoke(\''+p.id+'\')">Revoke bridge access</button>':"")+'</div>').join(""):'<p class="muted">No bridges registered yet.</p>';
+}
+async function boot(){
+ try{await accessToken();const p=await call("get_profile");if(!p.profile)throw new Error("Set up your shop in SwiftSlip first.");
+ status("Signed in as "+p.profile.shop_name+".");document.getElementById("setup").hidden=false;await loadDevices();}
+ catch(e){status(e.message);}
+}
+async function registerBridge(){
+ const label=document.getElementById("label").value.trim();if(!label){status("Enter a name for this bridge.");return;}
+ try{const d=await call("register_printer",{label,connection_type:"bridge",capabilities:{paper_width_mm:[58],protocols:["escpos"],transport:"tcp-9100"}});
+ document.getElementById("tokenValue").value=d.device_token;document.getElementById("newToken").hidden=false;status("Bridge registered. Copy the token and keep it private.");await loadDevices();}
+ catch(e){status("Could not register bridge: "+e.message);}
+}
+async function copyToken(){const t=document.getElementById("tokenValue").value;try{await navigator.clipboard.writeText(t);status("Token copied. Store it privately on the bridge computer.");}catch(e){document.getElementById("tokenValue").focus();document.getElementById("tokenValue").select();status("Select and copy the token manually.");}}
+function hideToken(){document.getElementById("newToken").hidden=true;document.getElementById("tokenValue").value="";}
+async function revoke(id){if(!confirm("Revoke this bridge? It will no longer collect print jobs."))return;try{await call("revoke_printer",{device_id:id});status("Bridge access revoked.");await loadDevices();}catch(e){status("Could not revoke bridge: "+e.message);}}
+Object.assign(window,{registerBridge,copyToken,hideToken,revoke});boot();
+</script></body></html>
