@@ -1,5 +1,5 @@
 /* SwiftSlip service worker: cache Touch and Keypad shells without mixing navigation pages. */
-const VERSION = "swiftslip-v7";
+const VERSION = "swiftslip-v8";
 const SHELL = [
   "./", "index.html", "manifest.json", "icon-192.png", "icon-512.png",
   "keypad/index.html", "keypad/manifest.webmanifest"
@@ -21,8 +21,14 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (req.mode === "navigate") {
-    const path = new URL(req.url).pathname.replace(/\/+$/, "");
-    const isKeypad = /\/keypad(?:\/index\.html)?$/.test(path);
+    const path = new URL(req.url).pathname.replace(/\\/+$/, "");
+    const isKeypad = /\\/keypad(?:\\/index\\.html)?$/.test(path);
+    const scopePath = new URL(self.registration.scope).pathname.replace(/\\/+$/, "");
+    const isHome = path === scopePath || path === scopePath + "/index.html";
+    if (!isHome && !isKeypad) {
+      e.respondWith(fetch(req));
+      return;
+    }
     const cacheKey = new URL(isKeypad ? "keypad/index.html" : "index.html", self.registration.scope).href;
     e.respondWith(
       fetch(req).then((res) => {
