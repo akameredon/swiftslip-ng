@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#075c35">
+<title>SwiftSlip Keypad</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:light;--green:#075c35;--gold:#ffcc38;--ink:#12251b;--paper:#f1f6f2;--card:#fff;--line:#b9cbbf;--red:#a51d24}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:700 20px/1.35 Arial,sans-serif}
+header{background:var(--green);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:3}
+header b{font-size:24px}header small{display:block;font-size:15px;font-weight:500;margin-top:3px}
+main{max-width:520px;margin:auto;padding:14px 14px 34px}
+h1{font-size:27px;margin:10px 0 16px}h2{font-size:22px;margin:16px 0 10px}
+p{font-weight:500;margin:8px 0}.muted{font-size:15px;color:#486153;font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;cursor:pointer}
+.action{border:2px solid var(--line);background:var(--card);border-radius:18px;min-height:112px;padding:12px;text-align:left;color:var(--ink)}
+.action strong{display:block;font-size:25px}.action span{font-size:16px;font-weight:500;display:block;margin-top:6px}
+.num{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--gold);color:#251d00;margin-right:8px}
+.primary{background:var(--gold);border:2px solid #d3a600;color:#1f1900;border-radius:16px;min-height:62px;padding:12px 16px;width:100%;font-size:22px}
+.secondary{background:#fff;border:2px solid var(--green);color:var(--green);border-radius:14px;min-height:56px;padding:10px 14px;width:100%;margin-top:9px}
+.danger{background:#fff;border:2px solid var(--red);color:var(--red);border-radius:14px;min-height:52px;padding:10px 14px;width:100%;margin-top:9px}
+.item{background:#fff;border:2px solid var(--line);border-radius:14px;padding:12px;margin:9px 0}
+.item button{min-height:44px;border:0;border-radius:10px;background:#e1eee5;padding:8px 12px;color:var(--green);font-weight:800}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+label{display:block;font-size:17px;margin:12px 0 5px}
+input,select{width:100%;min-height:56px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:500 20px Arial;background:#fff;color:var(--ink)}
+input:focus,button:focus-visible,select:focus{outline:4px solid var(--gold);outline-offset:2px}
+.total{font-size:26px;background:#dceee2;border-radius:14px;padding:14px;margin:12px 0;display:flex;justify-content:space-between}
+#notice{background:#fff4c7;border:1px solid #d7b64b;border-radius:12px;padding:10px 12px;font-size:15px;font-weight:500;margin-bottom:10px}
+#notice:empty{display:none}
+#toast{position:fixed;bottom:14px;left:12px;right:12px;max-width:500px;margin:auto;background:#14271c;color:#fff;padding:14px;border-radius:14px;z-index:9;display:none;font-size:17px}
+#shade{position:fixed;inset:0;background:#0008;display:none;z-index:5;align-items:end;justify-content:center}
+#sheet{background:var(--paper);width:100%;max-width:520px;max-height:90vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px}
+.small{font-size:15px;font-weight:500}.empty{padding:22px;background:#fff;border-radius:14px;text-align:center;font-weight:500}
+footer{max-width:520px;margin:0 auto;padding:0 14px 22px}
+@media(max-width:350px){.grid{grid-template-columns:1fr}.action{min-height:82px}}
+</style>
+</head>
+<body>
+<header><b>🧾 SwiftSlip Keypad</b><small id="shopTitle">Simple sales. Clear receipts.</small></header>
+<main><div id="notice"></div><section id="view"><p>Loading SwiftSlip…</p></section></main>
+<footer><button class="secondary" onclick="speakCurrent()">🔊 Read this screen aloud</button><p class="muted">Use number keys 1–4 to choose. Press Escape to go back.</p></footer>
+<div id="shade" onclick="if(event.target===this)closeSheet()"><div id="sheet"></div></div><div id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+const SUPABASE_URL="https://czcyhsczvccqhaibocix.supabase.co";
+const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6Y3loc2N6dmNjcWhhaWJvY2l4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDQwODMsImV4cCI6MjExMzUyMDA4M30.1wGIiUQWceKCfnzYb9RP2B90XFdwvuBLbBne9XNAdy4";
+const STORE_KEY="swiftslip.v1";
+let store={},profile=null,products=[],cart=[],receipts=[],screen="home",lastReceipt=null;
+function loadStore(){try{store=JSON.parse(localStorage.getItem(STORE_KEY)||"{}")||{};}catch(e){store={};}store.auth=store.auth||null;}
+function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store));}catch(e){}}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function money(v){return "₦"+Number(v||0).toLocaleString("en-NG",{maximumFractionDigits:2});}
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",3200);}
+function speak(t){try{if(!("speechSynthesis"in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-NG";u.rate=.88;window.speechSynthesis.speak(u);}catch(e){}}
+function speakCurrent(){const v=document.getElementById("view");speak(v.innerText||"SwiftSlip");}
+async function token(){
+ const a=store.auth,now=Date.now();
+ if(a&&a.access&&a.exp>now+60000)return a.access;
+ const refresh=!!(a&&a.refresh);
+ const endpoint=refresh?"/auth/v1/token?grant_type=refresh_token":"/auth/v1/signup";
+ const response=await fetch(SUPABASE_URL+endpoint,{method:"POST",headers:{"apikey":SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify(refresh?{refresh_token:a.refresh}:{})});
+ const data=await response.json();if(!response.ok||!data.access_token){store.auth=null;saveStore();throw new Error("Please sign in again on SwiftSlip Touch.");}
+ store.auth={access:data.access_token,refresh:data.refresh_token,exp:Date.now()+(data.expires_in||3600)*1000,uid:data.user?.id};saveStore();return store.auth.access;
+}
+async function api(action,payload={}){
+ const access=await token();
+ const response=await fetch(SUPABASE_URL+"/functions/v1/platform-api",{method:"POST",headers:{"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+access,"Content-Type":"application/json","X-SwiftSlip-API-Version":"1"},body:JSON.stringify({action,...payload})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.ok)throw new Error(data.error?.code||"Could not complete request");
+ return data.data||{};
+}
+function setNotice(t){document.getElementById("notice").textContent=t||"";}
+function render(html,title){document.getElementById("view").innerHTML=html;document.getElementById("shopTitle").textContent=title||"Simple sales. Clear receipts.";window.scrollTo(0,0);}
+function home(){
+ screen="home";
+ render('<h1>What do you want to do?</h1><div class="grid">'+
+ '<button class="action" onclick="newSale()"><strong><i class="num">1</i>New sale</strong><span>Create a customer receipt</span></button>'+
+ '<button class="action" onclick="recent()"><strong><i class="num">2</i>Receipts</strong><span>Find a past sale</span></button>'+
+ '<button class="action" onclick="catalogue()"><strong><i class="num">3</i>Products</strong><span>Items and prices</span></button>'+
+ '<button class="action" onclick="printers()"><strong><i class="num">4</i>Printers</strong><span>Connected printer bridges</span></button></div>'+
+ '<button class="secondary" onclick="editShop()">Shop details</button>',profile?.shop_name||"SwiftSlip Keypad");
+ speak("Welcome to SwiftSlip. Press 1 for a new sale, 2 for receipts, 3 for products, or 4 for printers.");
+}
+async function boot(){
+ loadStore();
+ if(!navigator.onLine){setNotice("Internet is needed for first setup and cloud receipts. Your existing SwiftSlip Touch data is kept.");}
+ try{
+  await token();
+  const result=await api("get_profile");
+  profile=result.profile;
+  if(!profile){editShop(true);return;}
+  home();
+ }catch(e){render('<h1>SwiftSlip needs a connection</h1><p>'+esc(e.message)+'</p><button class="primary" onclick="boot()">Try again</button>');}
+}
+function editShop(first=false){
+ screen="shop";
+ render('<h1>'+ (first?"Set up your shop":"Shop details") +'</h1><p>Tell SwiftSlip about your shop once.</p>'+
+ '<label>Shop name</label><input id="shopName" maxlength="100" value="'+esc(profile?.shop_name||"")+'" autocomplete="organization">'+
+ '<label>Phone number</label><input id="shopPhone" type="tel" value="'+esc(profile?.phone||"")+'" inputmode="tel">'+
+ '<label>Market or town</label><input id="shopMarket" maxlength="100" value="'+esc(profile?.market||"")+'">'+
+ '<button class="primary" onclick="saveShop()">1 — Save shop</button>'+
+ (!first?'<button class="secondary" onclick="home()">Back</button>':""),"Shop setup");
+}
+async function saveShop(){
+ const shop_name=document.getElementById("shopName").value.trim(),phone=document.getElementById("shopPhone").value.trim(),market=document.getElementById("shopMarket").value.trim();
+ try{const d=await api("register_shop",{shop_name,phone,market});profile=d.profile;toast("Shop saved.");home();}
+ catch(e){toast("Could not save shop: "+e.message);}
+}
+async function newSale(){
+ screen="sale";cart=[];
+ try{products=(await api("list_products")).products||[];}catch(e){products=[];}
+ saleScreen();
+}
+function saleScreen(){
+ let html='<h1>New sale</h1><p>Choose an item or add it by hand.</p>';
+ if(products.length)html+='<div class="grid">'+products.map(p=>'<button class="action" onclick="addProduct(\''+p.id+'\')"><strong>'+esc(p.name)+'</strong><span>'+money(p.unit_price)+' / '+esc(p.unit)+'</span></button>').join("")+'</div>';
+ else html+='<div class="empty">No saved products yet. Add the first item below.</div>';
+ html+='<button class="secondary" onclick="showAddItem()">Add item manually</button>';
+ html+='<h2>Items in this sale</h2>'+ (cart.length?cart.map((x,i)=>'<div class="item"><div class="row"><b>'+esc(x.n)+'</b><b>'+money(x.q*x.p)+'</b></div><p class="small">'+x.q+' × '+money(x.p)+'</p><button onclick="removeItem('+i+')">Remove</button></div>').join(""):'<div class="empty">No items added yet.</div>');
+ const total=cart.reduce((s,x)=>s+x.q*x.p,0);
+ html+='<div class="total"><span>Total</span><span>'+money(total)+'</span></div>';
+ html+='<label>Customer name (optional)</label><input id="customer" placeholder="Customer name">';
+ html+='<button class="primary" onclick="saveSale()" '+(!cart.length?'disabled':'')+'>1 — Confirm and save receipt</button><button class="secondary" onclick="home()">Cancel</button>';
+ render(html,"New sale");speak("New sale. Choose an item or add an item manually.");
+}
+function addProduct(id){const p=products.find(x=>x.id===id);if(!p)return;const old=cart.find(x=>x.product_id===id);if(old)old.q++;else cart.push({product_id:id,n:p.name,q:1,p:Number(p.unit_price)});saleScreen();}
+function removeItem(i){cart.splice(i,1);saleScreen();}
+function showAddItem(){
+ openSheet('<h2>Add item</h2><label>Item name</label><input id="itemName" maxlength="120" placeholder="e.g. Rice">'+
+ '<div class="row"><div><label>Quantity</label><input id="itemQty" type="number" min="0.01" step="0.01" value="1"></div><div><label>Unit price (₦)</label><input id="itemPrice" type="number" min="0" step="0.01" inputmode="decimal"></div></div>'+
+ '<button class="primary" onclick="addManualItem()">Add to sale</button><button class="secondary" onclick="closeSheet()">Cancel</button>');
+}
+function addManualItem(){
+ const n=document.getElementById("itemName").value.trim(),q=Number(document.getElementById("itemQty").value),p=Number(document.getElementById("itemPrice").value);
+ if(!n||!Number.isFinite(q)||q<=0||!Number.isFinite(p)||p<0){toast("Check the item, quantity and price.");return;}
+ cart.push({n,q,p});closeSheet();saleScreen();
+}
+async function saveSale(){
+ if(!cart.length)return;
+ const total=cart.reduce((s,x)=>s+x.q*x.p,0);
+ const doc_no="SS-"+new Date().toISOString().slice(2,10).replace(/-/g,"")+"-"+Math.random().toString(36).slice(2,8).toUpperCase();
+ try{
+  const d=await api("create_receipt",{doc_no,kind:"receipt",customer:document.getElementById("customer")?.value||"",items:cart.map(x=>({n:x.n,q:x.q,p:x.p})),total,pay_method:"Cash"});
+  lastReceipt=d.receipt;receiptDone(d.receipt);
+ }catch(e){toast("Receipt not saved: "+e.message);}
+}
+function receiptDone(r){
+ screen="done";render('<h1>Receipt saved ✓</h1><div class="item"><p><b>'+esc(profile.shop_name)+'</b></p><p>Receipt '+esc(r.doc_no)+'</p><p>'+esc(r.customer||"Walk-in customer")+'</p>'+
+ (r.items||[]).map(x=>'<p>'+esc(x.n)+' · '+x.q+' × '+money(x.p)+'</p>').join("")+
+ '<div class="total"><span>Total</span><span>'+money(r.total)+'</span></div><p class="small">Verification code: '+esc(r.verify_code)+'</p></div>'+
+ '<button class="primary" onclick="printReceipt(\''+r.id+'\')">1 — Send to printer</button>'+
+ '<button class="secondary" onclick="recent()">2 — View receipts</button><button class="secondary" onclick="home()">Back to home</button>',"Receipt saved");
+ speak("Receipt saved. Total "+money(r.total)+". Press 1 to send to printer.");
+}
+async function printReceipt(id){
+ try{
+  const key="keypad-print-"+id;
+  const access=await token();
+  const r=await fetch(SUPABASE_URL+"/functions/v1/platform-api",{method:"POST",headers:{"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+access,"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({action:"queue_print",receipt_id:id,idempotency_key:key})});
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error?.code||"print_queue_failed");
+  toast("Print request queued. The printer bridge must be online to print it.");
+ }catch(e){toast("Could not queue printing: "+e.message);}
+}
+async function recent(){
+ screen="recent";render("<h1>Recent receipts</h1><p>Loading…</p>","Receipts");
+ try{receipts=(await api("list_receipts",{limit:40})).receipts||[];render('<h1>Recent receipts</h1>'+(receipts.length?receipts.map(r=>'<button class="item" style="width:100%;text-align:left" onclick="showReceipt(\''+r.id+'\')"><b>'+esc(r.doc_no)+'</b><p class="small">'+esc(r.customer||"Customer")+" · "+money(r.total)+'</p></button>').join(""):'<div class="empty">No receipts yet.</div>')+'<button class="secondary" onclick="home()">Back</button>',"Receipts");}
+ catch(e){render('<h1>Could not load receipts</h1><p>'+esc(e.message)+'</p><button class="secondary" onclick="home()">Back</button>');}
+}
+function showReceipt(id){const r=receipts.find(x=>x.id===id);if(r)receiptDone(r);}
+async function catalogue(){
+ screen="products";render("<h1>Products</h1><p>Loading…</p>","Products");
+ try{products=(await api("list_products")).products||[];render('<h1>Products and prices</h1>'+(products.length?products.map(p=>'<div class="item"><b>'+esc(p.name)+'</b><p class="small">'+money(p.unit_price)+' / '+esc(p.unit)+'</p></div>').join(""):'<div class="empty">No products saved yet.</div>')+
+ '<button class="primary" onclick="showAddProduct()">Add product</button><button class="secondary" onclick="home()">Back</button>',"Products");}
+ catch(e){toast(e.message);}
+}
+function showAddProduct(){
+ openSheet('<h2>Save a product</h2><label>Product name</label><input id="productName" maxlength="100">'+
+ '<label>Price in naira</label><input id="productPrice" type="number" min="0" step="0.01" inputmode="decimal">'+
+ '<label>Unit</label><input id="productUnit" value="piece" maxlength="24">'+
+ '<button class="primary" onclick="saveProduct()">Save product</button><button class="secondary" onclick="closeSheet()">Cancel</button>');
+}
+async function saveProduct(){
+ const name=document.getElementById("productName").value.trim(),unit_price=Number(document.getElementById("productPrice").value),unit=document.getElementById("productUnit").value.trim()||"piece";
+ try{await api("save_product",{name,unit_price,unit});closeSheet();toast("Product saved.");catalogue();}
+ catch(e){toast("Could not save product: "+e.message);}
+}
+async function printers(){
+ screen="printers";render("<h1>Printers</h1><p>Loading…</p>","Printers");
+ try{const list=(await api("list_printers")).printers||[];render('<h1>Registered printers</h1>'+
+ (list.length?list.map(p=>'<div class="item"><b>'+esc(p.label)+'</b><p class="small">'+esc(p.connection_type)+' · '+(p.active?"Enabled":"Disabled")+'</p><p class="small">Last seen: '+(p.last_seen_at?new Date(p.last_seen_at).toLocaleString():"Not connected yet")+'</p></div>').join(""):'<div class="empty">No printer bridge registered yet.</div>')+
+ '<p class="muted">Printer discovery and Bluetooth/USB drivers are still being developed. A registered printer is not proof that it is connected.</p><button class="secondary" onclick="home()">Back</button>',"Printers");}
+ catch(e){toast(e.message);}
+}
+function openSheet(html){document.getElementById("sheet").innerHTML=html;document.getElementById("shade").style.display="flex";}
+function closeSheet(){document.getElementById("shade").style.display="none";document.getElementById("sheet").innerHTML="";}
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"){if(document.getElementById("shade").style.display==="flex")closeSheet();else if(screen!=="home")home();return;}
+ if(screen==="home"&&["1","2","3","4"].includes(e.key)){({"1":newSale,"2":recent,"3":catalogue,"4":printers})[e.key]();}
+ if(e.key==="Enter"&&screen==="home"){newSale();}
+});
+window.addEventListener("online",()=>{setNotice("");});
+window.addEventListener("offline",()=>{setNotice("Offline. Cloud receipt creation needs internet. Existing SwiftSlip Touch receipts remain on this phone until sync.");});
+Object.assign(window,{home,editShop,saveShop,newSale,addProduct,removeItem,showAddItem,addManualItem,saveSale,printReceipt,recent,showReceipt,catalogue,showAddProduct,saveProduct,printers,openSheet,closeSheet,speakCurrent});
+boot();
+})();
+</script>
+</body></html>
