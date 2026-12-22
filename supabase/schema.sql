@@ -107,6 +107,8 @@ create table vouchers (
   redeemed_at timestamptz,
   created_at  timestamptz not null default now()
 );
+-- One voucher per unmatched payment; prevents duplicate codes on webhook retries.
+create unique index if not exists vouchers_payment_id_unique on vouchers(payment_id) where payment_id is not null;
 
 create table commissions (
   id          uuid primary key default gen_random_uuid(),
