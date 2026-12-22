@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b7a3e"><title>SwiftSlip Staff Spending</title>
+<style>
+:root{color-scheme:light;--green:#0b7a3e;--ink:#10201a;--bg:#eef4f0;--card:#fff;--line:#c3d1c8;--muted:#52675d;--gold:#ffc20e;--red:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:560px;margin:auto;padding:18px 15px 48px}header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:26px;margin:5px 0}h2{font-size:19px;margin:0 0 10px}.muted{color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.metric{background:#f5f8f6;border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0}.metric b{display:block;font-size:26px}
+label{display:block;font-weight:700;margin:12px 0 5px}input,textarea{width:100%;min-height:48px;border:1px solid #9bad9f;border-radius:10px;padding:11px;font:inherit;background:white}
+textarea{min-height:80px}button,a.button{border:0;border-radius:11px;padding:12px 16px;background:var(--green);color:white;font:inherit;font-weight:750;text-decoration:none;display:inline-flex;justify-content:center;min-height:46px;cursor:pointer}
+button:disabled{opacity:.45}.secondary{background:#fff!important;color:var(--green)!important;border:1px solid var(--green)!important}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:9px 0;background:#fff}.tag{font-size:12px;font-weight:800;background:#e5eee8;border-radius:99px;padding:3px 8px}
+#message{display:none;background:#10201a;color:#fff;padding:12px;border-radius:10px;margin:12px 0}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style></head>
+<body><main>
+<header><div><div class="muted">SWIFTSLIP NG · STAFF PORTAL</div><h1>My Spending</h1></div><a class="button secondary" href="../">Back to SwiftSlip</a></header>
+<div id="message" role="status"></div>
+<section class="card"><h2>My allowance</h2><p class="muted">Your allowance is a spending limit approved by the business. It is not cash stored in this app. Every expense is reviewed and recorded.</p><div id="wallet"><p class="muted">Loading your allowance…</p></div></section>
+<section class="card"><h2>Submit an expense</h2>
+<label for="amount">Amount (₦)</label><input id="amount" type="number" min="0.01" step=".01" placeholder="e.g. 2500">
+<label for="category">Category</label><input id="category" placeholder="stock, transport, repairs…">
+<label for="merchant">Who was paid?</label><input id="merchant" placeholder="Supplier or business name">
+<label for="purpose">What was purchased and why?</label><textarea id="purpose" placeholder="Describe the business expense"></textarea>
+<label for="receipt">Receipt / transfer reference (if available)</label><input id="receipt" placeholder="Receipt number or bank transfer reference">
+<label for="evidence">Evidence note</label><textarea id="evidence" placeholder="Where can the owner verify this expense?"></textarea>
+<button onclick="submitExpense()">Submit expense for review</button>
+</section>
+<section class="card"><h2>My expense history</h2><div id="expenses"><p class="muted">No expenses loaded.</p></div></section>
+</main>
+<script>
+var SUPABASE_URL="https://czcyhsczvccqhaibocix.supabase.co";
+var ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+var STORE_KEY="swiftslip.v1",state=null,ownWallet=null;
+function el(id){return document.getElementById(id)}
+function safe(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function money(n){return "₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2})}
+function say(s){el("message").textContent=s;el("message").style.display="block"}
+function readState(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"null")}catch(e){return null}}
+function saveState(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state))}catch(e){}}
+async function token(){
+ state=readState();if(!state||!state.auth||!state.auth.access)throw new Error("Open SwiftSlip in this browser and sign in with your invited staff account.");
+ var a=state.auth;if(a.exp>Date.now()+60000)return a.access;if(!a.refresh)throw new Error("Session expired. Return to SwiftSlip and sign in again.");
+ var r=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"apikey":ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:a.refresh})});
+ var j=await r.json();if(!r.ok||!j.access_token)throw new Error("Could not refresh your session.");
+ state.auth={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user&&j.user.id,email:j.user&&j.user.email,anonymous:j.user&&j.user.is_anonymous};saveState();return state.auth.access;
+}
+async function call(action,data){
+ var tok=await token();var r=await fetch(SUPABASE_URL+"/functions/v1/trust-api",{method:"POST",headers:{"apikey":ANON_KEY,"Authorization":"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify(Object.assign({action:action},data||{}))});
+ var j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error&&(j.error.code||j.error.message)||"Request failed");return j.data||{};
+}
+async function refresh(){
+ try{
+  var d=await call("list_staff_spend",{limit:100}),wallets=d.wallets||[],expenses=d.expenses||[];
+  ownWallet=wallets.find(function(w){return w.staff&&w.staff.user_id===state.auth.uid})||null;
+  el("wallet").innerHTML=ownWallet?'<div class="metric"><b>'+money(Number(ownWallet.allocated_budget)-Number(ownWallet.spent_total))+'</b><span>Remaining authorised allowance</span></div><p>Allocated: '+money(ownWallet.allocated_budget)+' · Approved expenses: '+money(ownWallet.spent_total)+'</p><p>Daily limit: '+money(ownWallet.daily_limit)+'</p><p class="muted">Allowed categories: '+safe((ownWallet.categories||[]).join(", ")||"Any business category")+'</p>':'<p class="muted">No active spending allowance has been assigned to your account. Ask the owner or manager.</p>';
+  el("expenses").innerHTML=expenses.filter(function(x){return x.staff_user_id===state.auth.uid}).length?expenses.filter(function(x){return x.staff_user_id===state.auth.uid}).map(function(x){return '<div class="item"><b>'+money(x.amount)+' · '+safe(x.category)+'</b> <span class="tag">'+safe(x.status)+'</span><div>'+safe(x.merchant)+' — '+safe(x.purpose)+'</div><div class="muted">'+new Date(x.created_at).toLocaleString()+' · '+safe(x.receipt_reference||"No reference supplied")+'</div>'+(x.review_note?'<div class="muted">Review: '+safe(x.review_note)+'</div>':"")+'</div>'}).join(""):'<p class="muted">You have not submitted expenses yet.</p>';
+  if(!ownWallet){el("amount").disabled=true;document.querySelector("button[onclick='submitExpense()']").disabled=true;}
+ }catch(e){say(e.message);el("wallet").innerHTML='<p class="muted">'+safe(e.message)+'</p>';}
+}
+async function submitExpense(){
+ if(!ownWallet){say("No spending allowance is assigned to you.");return;}
+ var data={amount:el("amount").value,category:el("category").value,merchant:el("merchant").value,purpose:el("purpose").value,receipt_reference:el("receipt").value,evidence_note:el("evidence").value};
+ try{await call("request_staff_spend",data);say("Expense submitted. It will appear as pending until a different authorised manager reviews it.");["amount","category","merchant","purpose","receipt","evidence"].forEach(function(id){el(id).value=""});await refresh();}
+ catch(e){say(e.message);}
+}
+refresh();
+</script></body></html>
