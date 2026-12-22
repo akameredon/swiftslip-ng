@@ -17,9 +17,14 @@ The function currently uses a stable action envelope. All successful responses i
 
 Returns service name and API version. It does not expose account data.
 
+## Shop identity
+
+- `get_profile`: returns the current authenticated user's shop profile, or `profile: null` when setup is incomplete.
+- `register_shop`: creates or updates the shop profile using `shop_name`, `phone`, `market`, and optional `bank_info`. The trader ID is always derived from the verified Supabase user.
+
 ## User actions
 
-All user actions are `POST /` with JSON `action`. User actions currently include `list_products`, `save_product`, `create_receipt`, `list_receipts`, `register_printer`, `list_printers`, `revoke_printer`, `queue_print`, and `retry_print`.
+All user actions are `POST /` with JSON `action`. User actions currently include `get_profile`, `register_shop`, `list_products`, `save_product`, `create_receipt`, `list_receipts`, `register_printer`, `list_printers`, `revoke_printer`, `queue_print`, and `retry_print`.
 
 ### Register a printer
 
