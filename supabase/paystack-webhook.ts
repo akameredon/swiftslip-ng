@@ -1,9 +1,7 @@
 // Supabase Edge Function: paystack-webhook
-// Deploy:  supabase functions deploy paystack-webhook --no-verify-jwt
-// Secrets: supabase secrets set PAYSTACK_SECRET_KEY=sk_live_xxx
-// In Paystack dashboard > Settings > API & Webhooks, set the webhook URL to
-//   https://<project-ref>.functions.supabase.co/paystack-webhook
-// Payments start from the paystack-init function, which puts metadata.trader_id on the transaction. Amount must be 100000 kobo.
+// Deploy: supabase functions deploy paystack-webhook --no-verify-jwt
+// Secrets: PAYSTACK_SECRET_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Verify every event with Paystack, then make crediting retry-safe.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -17,42 +15,70 @@ async function hmacSha512(key: string, body: string) {
 }
 
 Deno.serve(async (req) => {
-  const raw = await req.text();
-  // 1. Prove the call really came from Paystack.
-  if ((await hmacSha512(SECRET, raw)) !== req.headers.get("x-paystack-signature")) return new Response("bad signature", { status: 401 });
-  const evt = JSON.parse(raw);
-  if (evt.event !== "charge.success") return new Response("ignored");
-
-  // 2. Never trust the webhook body alone. Ask Paystack again.
-  const ref = evt.data.reference as string;
-  const v = await (await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, { headers: { Authorization: `Bearer ${SECRET}` } })).json();
-  if (!v.status || v.data.status !== "success" || v.data.currency !== "NGN" || v.data.amount !== PACK_KOBO) return new Response("not valid", { status: 200 });
-
-  // 3. Find the trader.
-  const meta = v.data.metadata ?? {};
-  let traderId: string | null = meta.trader_id ?? null;
-  if (!traderId && meta.phone) {
-    const { data } = await db.from("traders").select("id").eq("phone", meta.phone).maybeSingle();
-    traderId = data?.id ?? null;
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+  if (!SECRET || !Deno.env.get("SUPABASE_URL") || !Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) {
+    return new Response("payment service is not configured", { status: 500 });
   }
 
-  // 4. Save the payment once (unique provider+reference), then create a voucher so the phone can unlock by link.
-  const { data: pay, error } = await db.from("payments").upsert(
+  const raw = await req.text();
+  const supplied = req.headers.get("x-paystack-signature") ?? "";
+  const expected = await hmacSha512(SECRET, raw);
+  if (!supplied || supplied.length !== expected.length || !crypto.subtle) return new Response("bad signature", { status: 401 });
+  let mismatch = 0;
+  for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+  if (mismatch !== 0) return new Response("bad signature", { status: 401 });
+
+  let evt: any;
+  try { evt = JSON.parse(raw); } catch { return new Response("invalid JSON", { status: 400 }); }
+  if (evt.event !== "charge.success") return new Response("ignored");
+
+  const ref = evt.data?.reference;
+  if (typeof ref !== "string" || !ref) return new Response("missing reference", { status: 400 });
+
+  // Verify with Paystack; never grant credits from the webhook payload alone.
+  const verifyResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, {
+    headers: { Authorization: `Bearer ${SECRET}` },
+  });
+  if (!verifyResponse.ok) return new Response("verification temporarily unavailable", { status: 502 });
+  const v = await verifyResponse.json();
+  if (!v.status || v.data?.status !== "success" || v.data?.currency !== "NGN" || v.data?.amount !== PACK_KOBO) {
+    return new Response("not valid", { status: 200 });
+  }
+
+  const meta = v.data.metadata ?? {};
+  const traderId: string | null = typeof meta.trader_id === "string" ? meta.trader_id : null;
+  const { data: inserted, error: insertError } = await db.from("payments").upsert(
     { provider: "paystack", reference: ref, trader_id: traderId, amount: 1000, status: "success", raw: v.data },
     { onConflict: "provider,reference", ignoreDuplicates: true },
   ).select("id").maybeSingle();
-  if (error || !pay) return new Response("duplicate", { status: 200 });
+  if (insertError) return new Response("could not save payment", { status: 500 });
+
+  // On a duplicate webhook, fetch the existing row instead of exiting. This lets a retry
+  // recover from a previous failure between saving the payment and granting its credits.
+  let payment = inserted;
+  if (!payment) {
+    const { data, error } = await db.from("payments").select("id,trader_id").eq("provider", "paystack").eq("reference", ref).maybeSingle();
+    if (error || !data) return new Response("payment record unavailable; retry", { status: 500 });
+    payment = data;
+  }
 
   if (traderId) {
-    await db.rpc("credit_payment", { p_payment: pay.id }); // adds 50 Pro, 10 tickets, and the agent's N500
+    if (!payment.trader_id) {
+      const { error } = await db.from("payments").update({ trader_id: traderId }).eq("id", payment.id).is("trader_id", null);
+      if (error) return new Response("could not attach trader; retry", { status: 500 });
+    }
+    const { error } = await db.rpc("credit_payment", { p_payment: payment.id });
+    if (error) return new Response("crediting failed; retry", { status: 500 });
   } else {
-    const code = "SS-" + crypto.randomUUID().slice(0, 8).toUpperCase();
-    await db.from("vouchers").insert({ code, payment_id: pay.id });
-    // Show this code on your payment success page, or send it by SMS/WhatsApp. App link: https://yourapp.netlify.app/?unlock=<code>
+    // A payment without a matched trader becomes a voucher. The schema's unique payment_id
+    // index makes this safe when Paystack retries the same event.
+    const { data: existingVoucher, error: voucherReadError } = await db.from("vouchers").select("code").eq("payment_id", payment.id).maybeSingle();
+    if (voucherReadError) return new Response("voucher lookup failed; retry", { status: 500 });
+    if (!existingVoucher) {
+      const code = "SS-" + crypto.randomUUID().slice(0, 8).toUpperCase();
+      const { error } = await db.from("vouchers").insert({ code, payment_id: payment.id });
+      if (error) return new Response("voucher creation failed; retry", { status: 500 });
+    }
   }
   return new Response("ok");
 });
-
-// Selar: same idea. Selar can POST a webhook on each sale. Verify with Selar's signature header (see their docs),
-// insert a payments row with provider = 'selar' and reference = their order id, then create a voucher whose code
-// is shown in the Selar post-payment message as a link:  https://yourapp.netlify.app/?unlock=<code>
