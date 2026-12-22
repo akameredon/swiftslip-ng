@@ -361,7 +361,7 @@ alter table raffle_draws  enable row level security;
 alter table pin_attempts  enable row level security;
 
 create policy traders_self_read   on traders  for select using (id = (select auth.uid()));
-create policy traders_self_update on traders  for update using (id = auth.uid()) with check (id = (select auth.uid()));
+create policy traders_self_update on traders  for update using (id = (select auth.uid())) with check (id = (select auth.uid()));
 revoke insert, delete on traders from anon, authenticated;
 revoke update on traders from anon, authenticated;
 grant  update (shop_name, phone, market, bank_info, birthday) on traders to authenticated;   -- never credits or ref_code
@@ -369,9 +369,20 @@ grant  update (shop_name, phone, market, bank_info, birthday) on traders to auth
 create policy receipts_self_read on receipts for select using (trader_id = (select auth.uid()));
 revoke insert, update, delete on receipts from anon, authenticated;     -- only the sync-receipts edge function writes
 
-create policy spins_self_read    on spins    for select using (trader_id = auth.uid());
+create policy spins_self_read    on spins    for select using (trader_id = (select auth.uid()));
 create policy agents_self_read   on agents   for select using (user_id = (select auth.uid()));
 revoke insert, update, delete on agents, spins, commissions from anon, authenticated;
 create policy commissions_agent_read on commissions for select using (agent_code in (select code from agents where user_id = (select auth.uid())));
 -- payments, vouchers, raffle_draws, pin_attempts: RLS on, no policies, so only the service role and the functions above can use them.
 revoke all on payments, vouchers, raffle_draws, pin_attempts, active_days, monthly_leaderboard from anon, authenticated;
+
+-- Security hardening: SECURITY DEFINER RPCs are never callable by anon.
+revoke all on function public.agent_load_credits(text, text) from public, anon;
+revoke all on function public.apply_receipt_credit() from public, anon, authenticated;
+revoke all on function public.become_agent(text, text) from public, anon;
+revoke all on function public.latest_raffle() from public, anon;
+revoke all on function public.market_leaders() from public, anon;
+revoke all on function public.my_agent_book() from public, anon;
+revoke all on function public.my_agent_stats() from public, anon;
+revoke all on function public.redeem_voucher(text) from public, anon;
+revoke all on function public.spin_wheel() from public, anon;
