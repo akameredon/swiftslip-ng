@@ -49,6 +49,8 @@ Deno.serve(async (req) => {
     const { error } = await admin.from("receipts").upsert({
       trader_id: user.id, doc_no: r.id, kind: r.type, customer: r.customer || null, items, total: r.total,
       pay_method: r.pay || null, details: r.wb && typeof r.wb === "object" ? r.wb : {}, used_pro: !r.wm, verify_code: verify, issued_on: r.date, issued_at: new Date(r.ts).toISOString(),
+      created_by: user.id, source_channel: "touch", record_integrity_status: "server_received",
+      payment_evidence: "staff_reported", server_received_at: new Date().toISOString(),
     }, { onConflict: "trader_id,doc_no", ignoreDuplicates: true });
     (error ? rejected : accepted).push(r.id);
   }
