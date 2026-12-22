@@ -35,7 +35,7 @@ create table traders (
 create index on traders (ref_code);
 create index on traders (market);
 
-create or replace function lock_ref_code() returns trigger language plpgsql as $$
+create or replace function lock_ref_code() returns trigger language plpgsql set search_path = public, pg_catalog as $
 begin
   if old.ref_code is not null and new.ref_code is distinct from old.ref_code then
     raise exception 'ref_code is permanent';
@@ -97,6 +97,8 @@ create table payments (
   created_at  timestamptz not null default now(),
   unique (provider, reference)
 );
+create index on payments (trader_id);
+create index on payments (agent_code);
 
 create table vouchers (
   code        text primary key,
@@ -107,6 +109,7 @@ create table vouchers (
   redeemed_at timestamptz,
   created_at  timestamptz not null default now()
 );
+create index on vouchers (redeemed_by);
 -- One voucher per unmatched payment; prevents duplicate codes on webhook retries.
 create unique index if not exists vouchers_payment_id_unique on vouchers(payment_id) where payment_id is not null;
 
@@ -120,6 +123,8 @@ create table commissions (
   paid_ref    text,
   created_at  timestamptz not null default now()
 );
+create index on commissions (agent_code);
+create index on commissions (trader_id);
 
 create table spins (
   id         uuid primary key default gen_random_uuid(),
@@ -137,8 +142,9 @@ create table raffle_draws (
   tickets_in int,
   drawn_at  timestamptz not null default now()
 );
+create index on raffle_draws (winner_id);
 
-create table pin_attempts (agent_code text, trader_id uuid, ok boolean, at timestamptz not null default now());
+create table pin_attempts (id bigint generated always as identity primary key, agent_code text, trader_id uuid, ok boolean, at timestamptz not null default now());
 create index on pin_attempts (agent_code, at);
 
 -- ---------- admin-only views (nobody but the service role can read them) ----------
@@ -224,7 +230,7 @@ grant execute on function become_agent(text, text) to authenticated;
 
 create or replace function set_agent_pin(p_code text, p_pin text) returns void
 language sql security definer set search_path = public as $$
-  update agents set pin_hash = crypt(p_pin, gen_salt('bf')) where code = upper(p_code);
+  update agents set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf')) where code = upper(p_code);
 $$;
 revoke all on function set_agent_pin(text, text) from public, anon, authenticated;
 
@@ -239,7 +245,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'locked');
   end if;
   select * into a from agents where agents.code = v_code;
-  if not found or a.pin_hash is null or a.pin_hash <> crypt(p_pin, a.pin_hash) then
+  if not found or a.pin_hash is null or a.pin_hash <> extensions.crypt(p_pin, a.pin_hash) then
     insert into pin_attempts values (v_code, me, false);
     return jsonb_build_object('ok', false, 'error', 'bad_pin');
   end if;
@@ -354,18 +360,18 @@ alter table vouchers      enable row level security;
 alter table raffle_draws  enable row level security;
 alter table pin_attempts  enable row level security;
 
-create policy traders_self_read   on traders  for select using (id = auth.uid());
-create policy traders_self_update on traders  for update using (id = auth.uid()) with check (id = auth.uid());
+create policy traders_self_read   on traders  for select using (id = (select auth.uid()));
+create policy traders_self_update on traders  for update using (id = auth.uid()) with check (id = (select auth.uid()));
 revoke insert, delete on traders from anon, authenticated;
 revoke update on traders from anon, authenticated;
 grant  update (shop_name, phone, market, bank_info, birthday) on traders to authenticated;   -- never credits or ref_code
 
-create policy receipts_self_read on receipts for select using (trader_id = auth.uid());
+create policy receipts_self_read on receipts for select using (trader_id = (select auth.uid()));
 revoke insert, update, delete on receipts from anon, authenticated;     -- only the sync-receipts edge function writes
 
 create policy spins_self_read    on spins    for select using (trader_id = auth.uid());
-create policy agents_self_read   on agents   for select using (user_id = auth.uid());
+create policy agents_self_read   on agents   for select using (user_id = (select auth.uid()));
 revoke insert, update, delete on agents, spins, commissions from anon, authenticated;
-create policy commissions_agent_read on commissions for select using (agent_code in (select code from agents where user_id = auth.uid()));
+create policy commissions_agent_read on commissions for select using (agent_code in (select code from agents where user_id = (select auth.uid())));
 -- payments, vouchers, raffle_draws, pin_attempts: RLS on, no policies, so only the service role and the functions above can use them.
 revoke all on payments, vouchers, raffle_draws, pin_attempts, active_days, monthly_leaderboard from anon, authenticated;
