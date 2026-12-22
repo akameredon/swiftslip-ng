@@ -1,5 +1,5 @@
 /* SwiftSlip service worker: cache Touch and Keypad shells without mixing navigation pages. */
-const VERSION = "swiftslip-v6";
+const VERSION = "swiftslip-v7";
 const SHELL = [
   "./", "index.html", "manifest.json", "icon-192.png", "icon-512.png",
   "keypad/index.html", "keypad/manifest.webmanifest"
