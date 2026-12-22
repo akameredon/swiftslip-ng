@@ -12,7 +12,7 @@ Do not commit real PINs or voucher codes to a public repo.
 Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `CONFIG`. The app then syncs when online, takes credits from the server, and spins, vouchers, agent PIN and top-ups go through the server.
 
 1. Create a Supabase project. Authentication > Providers: turn **Anonymous sign-ins** ON (traders type nothing).
-2. SQL editor: run `supabase/schema.sql`.
+2. SQL editor: run `supabase/schema.sql`, then `supabase/trust-financial-integrity.sql`.
 3. Deploy the functions:
    ```
    supabase functions deploy sync-receipts
