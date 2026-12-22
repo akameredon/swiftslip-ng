@@ -708,7 +708,7 @@ function secureAccount(){
 }
 function linkAccountEmail(){
   var email = $("accountEmail").value.trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) { $("accountErr").textContent = "Enter a valid email address."; return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("accountErr").textContent = "Enter a valid email address."; return; }
   getSession().then(function(tok){
     return fetch(CONFIG.SUPABASE_URL + "/auth/v1/user", {
       method: "PUT", headers: cloudHeaders(tok), body: JSON.stringify({ email: email })
