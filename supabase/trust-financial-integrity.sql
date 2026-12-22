@@ -105,6 +105,17 @@ create table if not exists public.business_security_settings (
  updated_by uuid references auth.users(id) on delete set null
 );
 
+create or replace function public.initialize_business_security_settings()
+returns trigger language plpgsql set search_path='' as $
+begin
+ insert into public.business_security_settings(business_id) values(new.id) on conflict(business_id) do nothing;
+ return new;
+end; $;
+drop trigger if exists traders_initialize_security_settings on public.traders;
+create trigger traders_initialize_security_settings after insert on public.traders
+for each row execute function public.initialize_business_security_settings();
+insert into public.business_security_settings(business_id) select id from public.traders on conflict(business_id) do nothing;
+
 alter table public.business_memberships enable row level security;
 alter table public.business_event_heads enable row level security;
 alter table public.business_events enable row level security;
