@@ -51,7 +51,7 @@ async function getContext(user: User, requestedBusinessId?: unknown): Promise<Co
   return {
     businessId, role, trader,
     settings: settings || {
-      staff_access_enabled: false, lender_access_enabled: false,
+      staff_access_enabled: false, lender_access_enabled: false, staff_access_ready: false, lender_access_ready: false,
       require_permanent_owner: true, require_maker_checker: true, require_daily_reconciliation: true,
     },
   };
@@ -128,6 +128,8 @@ Deno.serve(async (req: Request) => {
       owner_account_permanent: isPermanent(user),
       staff_access_enabled: ctx.settings.staff_access_enabled === true,
       lender_access_enabled: ctx.settings.lender_access_enabled === true,
+      staff_access_ready: ctx.settings.staff_access_ready === true,
+      lender_access_ready: ctx.settings.lender_access_ready === true,
       require_maker_checker: ctx.settings.require_maker_checker !== false,
       require_daily_reconciliation: ctx.settings.require_daily_reconciliation !== false,
       staff_count: staffCount || 0, event_count: eventCount || 0,
@@ -139,6 +141,8 @@ Deno.serve(async (req: Request) => {
   if (action === "set_staff_access" || action === "set_lender_access") {
     if (ctx.role !== "owner") return fail("owner_only", 403);
     const enabled = body.enabled === true;
+    if (enabled && action === "set_staff_access" && ctx.settings.staff_access_ready !== true) return fail("staff_workflows_not_ready",409);
+    if (enabled && action === "set_lender_access" && ctx.settings.lender_access_ready !== true) return fail("lender_evidence_package_not_ready",409);
     const field = action === "set_staff_access" ? "staff_access_enabled" : "lender_access_enabled";
     const values: Record<string, unknown> = { business_id: ctx.businessId, [field]: enabled, updated_by: user.id, updated_at: new Date().toISOString() };
     const { error } = await admin.from("business_security_settings").upsert(values, { onConflict: "business_id" });
