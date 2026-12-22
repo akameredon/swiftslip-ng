@@ -124,3 +124,13 @@ The API and owner Trust Desk are deployed, but staff and lender release gates re
 - Refund/void approvals are recorded as decisions; they do not automatically send money or erase/alter a receipt.
 - Staff roles are not a substitute for permanent owner account recovery. Protect the existing anonymous owner account before any staff invitations.
 - Supabase security advisors still report legacy anonymous-user access policies, eight existing user-callable security-definer RPCs, and disabled leaked-password protection. Those legacy functions need a compatibility-aware review; do not revoke them blindly because current Touch flows use them.
+
+
+## Staff Spending & Expense Control
+
+- The Trust Desk can assign a separate total allowance and daily limit to an active cashier or manager, with optional category restrictions.
+- Staff use `/staff-spend/` to submit expenses with amount, category, merchant, purpose and receipt/reference details.
+- A different owner/manager must approve or reject an expense. The submitter cannot approve their own expense.
+- Approval checks the wallet's remaining total allowance and daily cap atomically, then appends an event to the existing business hash-chain ledger.
+- **Important:** this is an authorised spending allowance and expense-control ledger, not a stored-value wallet or bank account. SwiftSlip does not hold funds, issue a payment card, transfer money, or currently integrate with Paystack Wallet. Any actual payment must be made through the business's existing payment method and independently evidenced.
+- Staff access remains release-locked until the full role-isolation and acceptance suite is signed off.
