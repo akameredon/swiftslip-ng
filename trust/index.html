@@ -67,15 +67,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 <div class="card">
 <h2>Invite a staff member</h2>
 <p class="muted">Manager supervises; cashier records sales; auditor reads records; lender receives read-only access. The invitee must accept using a permanent verified account.</p>
-<label for="staffEmail">Staff email</label><input id="staffEmail" type="email" autocomplete="email" placeholder="staff@example.com">
-<label for="staffRole">Role</label><select id="staffRole"><option value="cashier">Cashier — create sales, see own sales</option><option value="manager">Manager — supervise and approve other staff</option><option value="auditor">Auditor — read-only review</option><option value="lender">Lender — read-only, only when lender access is enabled</option></select>
-<div class="actions"><button onclick="inviteStaff()">Send invitation</button></div>
+<label for="staffEmail">Staff email</label><input id="staffEmail" type="email" autocomplete="email" value="romscoestaloc2026@gmail.com" placeholder="staff@example.com">
+<label for="staffRole">Role</label><select id="staffRole"><option value="cashier">Cashier — create sales, see own sales</option><option value="manager" selected>Manager — supervise and approve other staff</option><option value="auditor">Auditor — read-only review</option><option value="lender">Lender — read-only, only when lender access is enabled</option></select>
+<div class="status" style="margin-top:12px"><b>Ready-to-send setup</b><br>Manager: romscoestaloc2026@gmail.com<br>Suggested starter allowance: ₦20,000 total, ₦5,000 per day. This is a spending cap, not cash or a payment. It will remain a draft until the manager accepts the invitation and you save the allowance.</div><div class="actions"><button id="inviteButton" onclick="inviteStaff()">Send manager invitation</button></div>
 </div>
 <div class="card"><h2>Staff access list</h2><div id="members" class="list"><p class="muted">No staff invitations or accounts.</p></div></div>
 <div class="card"><h2>Staff spending allowances</h2>
 <p class="muted">Set a separate spending budget and daily cap for each active cashier or manager. These are spending controls, not stored money. No bank transfer is made by SwiftSlip.</p>
 <label for="spendStaff">Staff member</label><select id="spendStaff"><option value="">Choose active staff</option></select>
-<div class="row"><div><label for="spendBudget">Total allowance (₦)</label><input id="spendBudget" type="number" min="0.01" step=".01" placeholder="e.g. 50000"></div><div><label for="spendDaily">Daily limit (₦)</label><input id="spendDaily" type="number" min="0.01" step=".01" placeholder="e.g. 5000"></div></div>
+<div class="row"><div><label for="spendBudget">Total allowance (₦)</label><input id="spendBudget" type="number" min="0.01" step=".01" value="20000" placeholder="e.g. 50000"></div><div><label for="spendDaily">Daily limit (₦)</label><input id="spendDaily" type="number" min="0.01" step=".01" value="5000" placeholder="e.g. 5000"></div></div>
 <label for="spendCategories">Allowed categories (comma-separated)</label><input id="spendCategories" placeholder="stock, transport, repairs, utilities">
 <div class="actions"><button onclick="saveSpendWallet()">Save / update allowance</button><a class="button secondary" href="../staff-spend/">Open staff spending portal</a></div>
 <div id="spendWallets" class="list" style="margin-top:12px"></div>
@@ -188,9 +188,12 @@ async function decideSpend(id,decision){
 async function toggleStaff(){try{await call("set_staff_access",{enabled:!trust.staff_access_enabled});say("Staff access setting updated.");await refreshAll()}catch(e){say(e.message)}}
 async function toggleLender(){try{await call("set_lender_access",{enabled:!trust.lender_access_enabled});say("Lender access setting updated.");await refreshAll()}catch(e){say(e.message)}}
 async function inviteStaff(){
- var email=el("staffEmail").value.trim(),role=el("staffRole").value;
+ var email=el("staffEmail").value.trim(),role=el("staffRole").value,button=el("inviteButton");
  if(!email){say("Enter a staff email.");return}
- try{await call("invite_staff",{email:email,role:role});el("staffEmail").value="";say("Invitation sent to "+email);await refreshAll()}catch(e){say(e.message)}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say("Check the email address and try again.");return}
+ if(button.disabled)return;
+ button.disabled=true;button.textContent="Sending invitation…";
+ try{await call("invite_staff",{email:email,role:role});say("Invitation sent to "+email+". Staff access remains locked until acceptance and release tests.");await refreshAll()}catch(e){say(e.message)}finally{button.disabled=false;button.textContent="Send manager invitation"}
 }
 async function memberStatus(id,status){if(!confirm("Change this staff member to "+status+"?"))return;try{await call("set_staff_status",{membership_id:id,status:status});say("Staff status updated.");await refreshAll()}catch(e){say(e.message)}}
 async function loadEvents(){
