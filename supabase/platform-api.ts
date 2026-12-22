@@ -141,8 +141,9 @@ Deno.serve(async (req: Request) => {
       const { data: receipt, error } = await admin.from("receipts").insert({
         trader_id: user.id, doc_no: docNo, kind, customer: String(body.customer || "").trim().slice(0, 120) || null,
         items: cleanItems, total, pay_method: String(body.pay_method || "").slice(0, 40) || null,
+        details: body.details && typeof body.details === "object" ? body.details : {},
         used_pro: false, verify_code: verifyCode, issued_on: issuedOn, issued_at: now.toISOString(),
-      }).select("id,doc_no,kind,customer,items,total,pay_method,flagged,verify_code,issued_on,issued_at").single();
+      }).select("id,doc_no,kind,customer,items,total,pay_method,details,flagged,verify_code,issued_on,issued_at").single();
       if (error || !receipt) return fail("receipt_create_failed", 500);
       return json({ ok: true, data: { receipt, duplicate_request: false } }, 201);
     }
@@ -150,7 +151,7 @@ Deno.serve(async (req: Request) => {
     if (action === "list_receipts") {
       const limit = Math.min(Math.max(Number(body.limit) || 50, 1), 100);
       const { data, error } = await admin.from("receipts")
-        .select("id,doc_no,kind,customer,items,total,pay_method,flagged,verify_code,issued_on,issued_at")
+        .select("id,doc_no,kind,customer,items,total,pay_method,details,flagged,verify_code,issued_on,issued_at")
         .eq("trader_id", user.id).order("issued_at", { ascending: false }).limit(limit);
       if (error) return fail("receipt_list_failed", 500);
       return json({ ok: true, data: { receipts: data || [] } });
