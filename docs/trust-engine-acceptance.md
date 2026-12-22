@@ -57,3 +57,26 @@ The live database currently contains two legacy receipts and no staff membership
 ## Test execution rule
 
 Each unchecked item must have a dated test result, test identity/role, expected result, actual result, and evidence reference before the corresponding release gate can be enabled. Do not mark a test passed from code inspection alone.
+
+
+## Staff spending controls — additional release gate
+
+The spending module uses a controlled allowance ledger, not a cash wallet or stored-value account. No money is held or transferred by SwiftSlip.
+
+Before enabling staff access, verify all of the following with separate owner, manager and cashier test identities:
+
+- Owner can assign a total allowance and daily cap only to an active cashier or manager.
+- A cashier can view only their own allowance and expense history; they cannot set or approve allowances.
+- A cashier can submit an expense only when staff access is enabled and an active allowance exists.
+- Category restrictions reject an expense outside the assigned categories.
+- A manager/owner cannot approve their own expense; the submitter and reviewer must be different identities.
+- Concurrent approvals cannot exceed the total allowance or the daily cap; approval locks the wallet row and updates the allowance and expense together.
+- The daily cap resets at Africa/Lagos local midnight.
+- A rejected expense does not increase spent_total.
+- Suspended/revoked staff cannot submit or retrieve spending records.
+- The owner can pause a wallet; wallet pause and staff suspension must block new expense requests.
+- Expense approval appends a hash-chained financial event. No client role has direct table grants; both tables have RLS enabled.
+- Evidence references are retained, but a staff-entered reference is not independent proof of payment.
+- No Paystack Wallet integration, card issuing, or payment transfer is claimed. Any payment must be separately made and independently verified.
+
+Staff and lender access remain disabled until the entire acceptance suite, including the above, passes.
