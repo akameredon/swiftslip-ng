@@ -230,3 +230,23 @@ comment on table public.business_memberships is 'Staff and read-only lender memb
 comment on table public.approval_requests is 'Maker-checker approval queue for refunds, voids, overrides, corrections and adjustments.';
 comment on table public.cash_reconciliations is 'Submitted and independently reviewed cash/transfer/card reconciliations.';
 comment on column public.receipts.record_integrity_status is 'server_received confirms server receipt and structural checks; it does not prove the customer paid.';
+
+-- Retain financial records and actor attribution when an auth account is closed.
+alter table public.traders drop constraint if exists traders_id_fkey;
+alter table public.traders add constraint traders_id_fkey foreign key(id) references auth.users(id) on delete restrict;
+alter table public.receipts drop constraint if exists receipts_trader_id_fkey;
+alter table public.receipts add constraint receipts_trader_id_fkey foreign key(trader_id) references public.traders(id) on delete restrict;
+alter table public.receipts drop constraint if exists receipts_created_by_fkey;
+alter table public.receipts add constraint receipts_created_by_fkey foreign key(created_by) references auth.users(id) on delete restrict;
+alter table public.business_events drop constraint if exists business_events_business_id_fkey;
+alter table public.business_events add constraint business_events_business_id_fkey foreign key(business_id) references public.traders(id) on delete restrict;
+alter table public.business_events drop constraint if exists business_events_actor_user_id_fkey;
+alter table public.business_events add constraint business_events_actor_user_id_fkey foreign key(actor_user_id) references auth.users(id) on delete restrict;
+alter table public.business_event_heads drop constraint if exists business_event_heads_business_id_fkey;
+alter table public.business_event_heads add constraint business_event_heads_business_id_fkey foreign key(business_id) references public.traders(id) on delete restrict;
+alter table public.business_memberships drop constraint if exists business_memberships_business_id_fkey;
+alter table public.business_memberships add constraint business_memberships_business_id_fkey foreign key(business_id) references public.traders(id) on delete restrict;
+alter table public.approval_requests drop constraint if exists approval_requests_business_id_fkey;
+alter table public.approval_requests add constraint approval_requests_business_id_fkey foreign key(business_id) references public.traders(id) on delete restrict;
+alter table public.cash_reconciliations drop constraint if exists cash_reconciliations_business_id_fkey;
+alter table public.cash_reconciliations add constraint cash_reconciliations_business_id_fkey foreign key(business_id) references public.traders(id) on delete restrict;
