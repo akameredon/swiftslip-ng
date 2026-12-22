@@ -21,9 +21,9 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (req.mode === "navigate") {
-    const path = new URL(req.url).pathname.replace(/\\/+$/, "");
-    const isKeypad = /\\/keypad(?:\\/index\\.html)?$/.test(path);
-    const scopePath = new URL(self.registration.scope).pathname.replace(/\\/+$/, "");
+    const path = new URL(req.url).pathname.replace(/\/+$/, "");
+    const isKeypad = /\/keypad(?:\/index\.html)?$/.test(path);
+    const scopePath = new URL(self.registration.scope).pathname.replace(/\/+$/, "");
     const isHome = path === scopePath || path === scopePath + "/index.html";
     if (!isHome && !isKeypad) {
       e.respondWith(fetch(req));
