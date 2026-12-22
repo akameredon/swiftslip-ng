@@ -99,6 +99,8 @@ create table if not exists public.business_security_settings (
  require_permanent_owner boolean not null default true,
  require_maker_checker boolean not null default true,
  require_daily_reconciliation boolean not null default true,
+ staff_access_ready boolean not null default false,
+ lender_access_ready boolean not null default false,
  updated_at timestamptz not null default now(),
  updated_by uuid references auth.users(id) on delete set null
 );
