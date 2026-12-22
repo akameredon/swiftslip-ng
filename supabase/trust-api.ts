@@ -69,7 +69,10 @@ function requireRole(ctx: Context, allowed: Context["role"][]) {
   return allowed.includes(ctx.role);
 }
 function requireStaffEnabled(ctx: Context) {
-  return ctx.role === "owner" || ctx.settings.staff_access_enabled === true;
+  if (ctx.role === "owner") return true;
+  if (ctx.settings.staff_access_enabled !== true) return false;
+  if (ctx.role === "lender" && ctx.settings.lender_access_enabled !== true) return false;
+  return true;
 }
 
 Deno.serve(async (req: Request) => {
