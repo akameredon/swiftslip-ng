@@ -70,3 +70,23 @@ supabase functions deploy paystack-webhook --no-verify-jwt
 The webhook now looks up an existing payment after duplicate events and retries the idempotent credit operation, so a temporary database failure does not automatically strand a paid transaction. This behavior still needs test-mode verification against the actual Supabase project and Paystack account.
 
 A GitHub commit alone does not deploy the app or prove that Supabase, Paystack, webhooks, or mobile acceptance tests work. Treat launch as blocked until those checks pass.
+
+
+## One SwiftSlip platform, three interfaces
+
+- **Touch** — existing mobile-first Android/iPhone PWA.
+- **Keypad** — number-key, low-text interface at `/keypad/` for compatible smart feature phones. KaiOS model compatibility and packaging still require real-device testing.
+- **Basic** — SMS/USSD adapter foundation. The database supports verified channel identities, sessions and deduplicated messages; a provider and signed webhook integration are still required before live use.
+
+All channels share the same Supabase trader profile, product catalogue, receipt history, balances and printer queue.
+
+## Shared Core API
+
+- `supabase/platform-api.ts` — shared API v1 for shop profile, products, receipts and printer operations.
+- `supabase/printer-network.sql` — printer registry and durable print queue.
+- `supabase/platform-core.sql` — product catalogue and SMS/USSD channel tables.
+- `docs/platform-architecture.md` — overall platform design.
+- `docs/platform-api-v1.md` — API contract.
+- `keypad/index.html` — keypad-first interface.
+
+The API is deployed as the Supabase Edge Function `platform-api`. Print requests are queued and acknowledged by a separate printer bridge; a queued job is not proof of a physical print.
