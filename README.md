@@ -118,7 +118,7 @@ The API and owner Trust Desk are deployed, but staff and lender release gates re
 
 ### Evidence limitations and launch gates
 
-- Existing receipts are marked `legacy_unverified` and `legacy_unknown`; their historical creator/payment cannot be proven retroactively.
+- Existing receipts are marked `legacy_unverified` and `legacy_unknown`; their historical creator/payment cannot be proven retroactively. Auth-account deletion is restricted while financial records or actor references remain, so account closure must use a controlled retention/anonymization workflow rather than silently deleting the audit history.
 - A `server_received` receipt means the server received and structurally validated the record. It does not prove cash changed hands.
 - The hash chain is tamper-evident, not tamper-proof against a privileged database operator who can rewrite the entire database. Independent backups and externally stored signed checkpoints are still required.
 - Refund/void approvals are recorded as decisions; they do not automatically send money or erase/alter a receipt.
