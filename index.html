@@ -692,9 +692,31 @@ function syncNow(){
   return fnCall("sync-receipts", { deviceId: S.deviceId, shop: S.shop, ref: S.ref, receipts: pending }).then(function(res){
     (res.accepted || []).concat(res.rejected || []).forEach(function(id){ S.synced[id] = 1; });
     var b = res.balances || {}, free = b.free_left, pro = b.pro_left, tix = b.tickets;
-    S.receipts.filter(function(r){ return !sentIds[r.id] && !S.synced[r.id]; }).forEach(function(r){ if (r.wm) free = Math.max(0, free - 1); else pro = Math.max(0, pro - 1); tix++; });  // receipts made while syncing
-    S.free = free; S.pro = pro; S.tickets = tix; S.paid = !!b.is_paid; if (typeof b.spins_used === "number") S.spinsUsed = b.spins_used;
-    save(); syncing = false; if (V === "home" || V === "rewards") render(); return true;
+    S.receipts.filter(function(r){ return !sentIds[r.id] && !S.synced[r.id]; }).forEach(function(r){ if (r.wm) free = Math.max(0, free - 1); else pro = Math.max(0, pro - 1); tix++; });
+    S.free = free; S.pro = pro; S.tickets = tix; S.paid = !!b.is_paid;
+    if (typeof b.spins_used === "number") S.spinsUsed = b.spins_used;
+    return getSession().then(function(tok){
+      var path = "/rest/v1/receipts?select=id,doc_no,kind,customer,items,total,pay_method,details,used_pro,verify_code,issued_on,issued_at&trader_id=eq." + encodeURIComponent(S.auth.uid) + "&order=issued_at.asc&limit=500";
+      return fetch(CONFIG.SUPABASE_URL + path, { headers: cloudHeaders(tok) }).then(function(r){ if (!r.ok) throw new Error("receipt_pull_failed"); return r.json(); });
+    }).then(function(rows){
+      var remoteIds = {}, merged = [];
+      (rows || []).forEach(function(x){
+        remoteIds[x.doc_no] = 1; S.synced[x.doc_no] = 1;
+        merged.push({
+          id: x.doc_no, type: x.kind, customer: x.customer || "", items: x.items || [],
+          total: Number(x.total) || 0, pay: x.pay_method || "", wb: x.details || {},
+          wm: !x.used_pro, date: x.issued_on, ts: Date.parse(x.issued_at) || Date.now(),
+          verify_code: x.verify_code, serverId: x.id
+        });
+        if (x.issued_on && S.days.indexOf(x.issued_on) < 0) S.days.push(x.issued_on);
+      });
+      S.receipts.forEach(function(r){ if (!remoteIds[r.id]) merged.push(r); });
+      S.receipts = merged.sort(function(a,b){ return Number(a.ts || 0) - Number(b.ts || 0); });
+    }).catch(function(){ /* A failed history pull must not undo a successful receipt sync. */ });
+  }).then(function(){
+    save(); syncing = false;
+    if (V === "home" || V === "rewards" || V === "sales") render();
+    return true;
   }).catch(function(){ syncing = false; return false; });
 }
 function refreshCloudViews(){
