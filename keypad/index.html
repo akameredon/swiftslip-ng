@@ -53,7 +53,7 @@ const STORE_KEY="swiftslip.v1";
 let store={},profile=null,products=[],cart=[],receipts=[],screen="home",lastReceipt=null;
 function loadStore(){try{store=JSON.parse(localStorage.getItem(STORE_KEY)||"{}")||{};}catch(e){store={};}store.auth=store.auth||null;}
 function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store));}catch(e){}}
-function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function money(v){return "₦"+Number(v||0).toLocaleString("en-NG",{maximumFractionDigits:2});}
 function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",3200);}
 function speak(t){try{if(!("speechSynthesis"in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-NG";u.rate=.88;window.speechSynthesis.speak(u);}catch(e){}}
@@ -65,13 +65,13 @@ async function token(){
  const endpoint=refresh?"/auth/v1/token?grant_type=refresh_token":"/auth/v1/signup";
  const response=await fetch(SUPABASE_URL+endpoint,{method:"POST",headers:{"apikey":SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify(refresh?{refresh_token:a.refresh}:{})});
  const data=await response.json();if(!response.ok||!data.access_token){store.auth=null;saveStore();throw new Error("Please sign in again on SwiftSlip Touch.");}
- store.auth={access:data.access_token,refresh:data.refresh_token,exp:Date.now()+(data.expires_in||3600)*1000,uid:data.user?.id};saveStore();return store.auth.access;
+ store.auth={access:data.access_token,refresh:data.refresh_token,exp:Date.now()+(data.expires_in||3600)*1000,uid:(data.user&&data.user.id)};saveStore();return store.auth.access;
 }
 async function api(action,payload={}){
  const access=await token();
  const response=await fetch(SUPABASE_URL+"/functions/v1/platform-api",{method:"POST",headers:{"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+access,"Content-Type":"application/json","X-SwiftSlip-API-Version":"1"},body:JSON.stringify({action,...payload})});
  const data=await response.json().catch(()=>({}));
- if(!response.ok||!data.ok)throw new Error(data.error?.code||"Could not complete request");
+ if(!response.ok||!data.ok)throw new Error((data.error&&data.error.code)||"Could not complete request");
  return data.data||{};
 }
 function setNotice(t){document.getElementById("notice").textContent=t||"";}
@@ -83,7 +83,7 @@ function home(){
  '<button class="action" onclick="recent()"><strong><i class="num">2</i>Receipts</strong><span>Find a past sale</span></button>'+
  '<button class="action" onclick="catalogue()"><strong><i class="num">3</i>Products</strong><span>Items and prices</span></button>'+
  '<button class="action" onclick="printers()"><strong><i class="num">4</i>Printers</strong><span>Connected printer bridges</span></button></div>'+
- '<button class="secondary" onclick="editShop()">Shop details</button>',profile?.shop_name||"SwiftSlip Keypad");
+ '<button class="secondary" onclick="editShop()">Shop details</button>',(profile&&profile.shop_name)||"SwiftSlip Keypad");
  speak("Welcome to SwiftSlip. Press 1 for a new sale, 2 for receipts, 3 for products, or 4 for printers.");
 }
 async function boot(){
@@ -100,9 +100,9 @@ async function boot(){
 function editShop(first=false){
  screen="shop";
  render('<h1>'+ (first?"Set up your shop":"Shop details") +'</h1><p>Tell SwiftSlip about your shop once.</p>'+
- '<label>Shop name</label><input id="shopName" maxlength="100" value="'+esc(profile?.shop_name||"")+'" autocomplete="organization">'+
- '<label>Phone number</label><input id="shopPhone" type="tel" value="'+esc(profile?.phone||"")+'" inputmode="tel">'+
- '<label>Market or town</label><input id="shopMarket" maxlength="100" value="'+esc(profile?.market||"")+'">'+
+ '<label>Shop name</label><input id="shopName" maxlength="100" value="'+esc((profile&&profile.shop_name)||"")+'" autocomplete="organization">'+
+ '<label>Phone number</label><input id="shopPhone" type="tel" value="'+esc((profile&&profile.phone)||"")+'" inputmode="tel">'+
+ '<label>Market or town</label><input id="shopMarket" maxlength="100" value="'+esc((profile&&profile.market)||"")+'">'+
  '<button class="primary" onclick="saveShop()">1 — Save shop</button>'+
  (!first?'<button class="secondary" onclick="home()">Back</button>':""),"Shop setup");
 }
@@ -145,7 +145,7 @@ async function saveSale(){
  const total=cart.reduce((s,x)=>s+x.q*x.p,0);
  const doc_no="SS-"+new Date().toISOString().slice(2,10).replace(/-/g,"")+"-"+Math.random().toString(36).slice(2,8).toUpperCase();
  try{
-  const d=await api("create_receipt",{doc_no,kind:"receipt",customer:document.getElementById("customer")?.value||"",items:cart.map(x=>({n:x.n,q:x.q,p:x.p})),total,pay_method:"Cash"});
+  const d=await api("create_receipt",{doc_no,kind:"receipt",customer:(document.getElementById("customer")?document.getElementById("customer").value:"")||"",items:cart.map(x=>({n:x.n,q:x.q,p:x.p})),total,pay_method:"Cash"});
   lastReceipt=d.receipt;receiptDone(d.receipt);
  }catch(e){toast("Receipt not saved: "+e.message);}
 }
@@ -162,7 +162,7 @@ async function printReceipt(id){
   const key="keypad-print-"+id;
   const access=await token();
   const r=await fetch(SUPABASE_URL+"/functions/v1/platform-api",{method:"POST",headers:{"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+access,"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({action:"queue_print",receipt_id:id,idempotency_key:key})});
-  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error?.code||"print_queue_failed");
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error((d.error&&d.error.code)||"print_queue_failed");
   toast("Print request queued. The printer bridge must be online to print it.");
  }catch(e){toast("Could not queue printing: "+e.message);}
 }
