@@ -95,11 +95,11 @@ canvas#wheel{width:100%;max-width:320px;display:block;margin:6px auto}
    SETTINGS: CHANGE THESE 4 LINES BEFORE YOU SHARE THE APP
    ===================================================================== */
 var CONFIG = {
-  PAY_LINK: "https://selar.co",            // 1. your Selar or Paystack link for N1,000
-  SUPPORT_WHATSAPP: "2348000000000",      // 2. your WhatsApp number, 234 + number without the first 0
-  AGENT_PIN: "1234",                      // 3. 4-digit PIN for your field agents
-  VOUCHERS: ["SLIP50-PRO","SLIP50-A1","SLIP50-A2","SLIP50-A3","SLIP50-A4","SLIP50-A5","SLIP50-A6","SLIP50-A7","SLIP50-A8","SLIP50-A9"], // 4. codes you give after payment. Each works once per phone.
-  MFB_WHATSAPP: "2348000000000",          // partner microfinance bank / grant desk WhatsApp
+  PAY_LINK: "",                           // Configure a verified checkout URL before launch.
+  SUPPORT_WHATSAPP: "",                   // Set your verified support number (country code, no +).
+  AGENT_PIN: "",                          // Offline agent credit is disabled until a private PIN is configured.
+  VOUCHERS: [],                           // Never publish redeemable voucher codes in client-side source.
+  MFB_WHATSAPP: "",                       // Set a verified partner contact before enabling applications.
   SUPABASE_URL: "",                       // cloud (optional): https://YOUR-PROJECT.supabase.co  (leave empty to run phone-only)
   SUPABASE_ANON_KEY: "",                  // cloud (optional): the public anon key from Supabase > Project Settings > API
   FREE_RECEIPTS: 3, PACK_PRICE: 1000, PACK_CREDITS: 50, PACK_TICKETS: 10, COMMISSION: 500, STREAK_GOAL: 30
@@ -509,7 +509,7 @@ function openTopUp(empty){
   var cloud = cloudOn();
   var payBtn = cloud
     ? '<button class="btn gold big" onclick="payOnline()">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</button><p class="mute">Your receipts are added by themselves after you pay.</p>' + (CONFIG.PAY_LINK ? '<p class="mute">Paying another way? <a target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Open payment link</a>, then type the code below.</p>' : "")
-    : '<a class="btn gold big" target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</a>';
+    : (CONFIG.PAY_LINK ? '<a class="btn gold big" target="_blank" rel="noopener" href="' + esc(CONFIG.PAY_LINK) + '">Pay ' + naira(CONFIG.PACK_PRICE) + ' Now</a>' : '<p class="mute">Online checkout is not configured yet. Please contact the app administrator.</p>');
   modal((empty ? '<h1>Your receipts are finished</h1><p>Buy a Pro pack to keep going.</p>' : '<h1>Buy More Receipts</h1>') +
     '<div class="card"><b>' + naira(CONFIG.PACK_PRICE) + ' = ' + CONFIG.PACK_CREDITS + ' Pro receipts</b><p class="mute">No SwiftSlip mark. Your own shop logo. Plus ' + CONFIG.PACK_TICKETS + ' raffle tickets.</p></div>' + payBtn +
     '<label for="vcode">After you pay, type your code here</label><input id="vcode" autocomplete="off" autocapitalize="characters" placeholder="SLIP50-PRO"><p id="verr" class="err"></p>' +
@@ -563,6 +563,7 @@ function redeemPin(){
     return;
   }
   if (S.pinLock > now) { $("perr").textContent = "Too many wrong tries. Wait a few minutes."; return; }
+  if (!/^\\d{4}$/.test(String(CONFIG.AGENT_PIN || ""))) { $("perr").textContent = "Agent cash top-ups are disabled in offline mode. Please use a verified payment code."; return; }
   if ($("apin").value === CONFIG.AGENT_PIN) {
     if (agent && !S.ref) S.ref = agent;
     S.pinFails = 0; doCredit("agent"); closeModal(); render(); toast(CONFIG.PACK_CREDITS + " Pro receipts added by your agent.");
