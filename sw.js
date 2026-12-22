@@ -1,5 +1,5 @@
 /* SwiftSlip NG service worker: app opens and works with no network. */
-const VERSION = "swiftslip-v1";
+const VERSION = "swiftslip-v2";
 const SHELL = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
