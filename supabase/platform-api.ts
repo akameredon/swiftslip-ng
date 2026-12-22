@@ -229,6 +229,7 @@ Deno.serve(async (req: Request) => {
       }
       const payload = {
         schema_version: 1,
+        merchant: { shop_name: trader.shop_name, phone: trader.phone, market: trader.market },
         document: receipt,
         paper_width_mm: 58,
         encoding: "utf-8",
