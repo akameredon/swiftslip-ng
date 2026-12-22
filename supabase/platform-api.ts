@@ -58,12 +58,36 @@ Deno.serve(async (req: Request) => {
   const action = String(body.action || "");
 
   // User-facing routes require a real Supabase access token.
-  if (["register_printer", "list_printers", "revoke_printer", "queue_print", "retry_print", "list_products", "save_product", "create_receipt", "list_receipts"].includes(action)) {
+  if (["get_profile", "register_shop", "register_printer", "list_printers", "revoke_printer", "queue_print", "retry_print", "list_products", "save_product", "create_receipt", "list_receipts"].includes(action)) {
     const user = await userFromRequest(req);
     if (!user) return fail("unauthorized", 401);
     const { data: trader, error: traderError } = await admin.from("traders")
-      .select("id").eq("id", user.id).maybeSingle();
+      .select("*").eq("id", user.id).maybeSingle();
     if (traderError) return fail("trader_lookup_failed", 500);
+
+    if (action === "register_shop") {
+      const shopName = String(body.shop_name || "").trim().slice(0, 100);
+      const phone = String(body.phone || "").trim().slice(0, 32);
+      const market = String(body.market || "").trim().slice(0, 100);
+      if (shopName.length < 2 || phone.replace(/\D/g, "").length < 7 || market.length < 2) return fail("invalid_shop_profile", 400);
+      const values = { shop_name: shopName, phone, market, bank_info: String(body.bank_info || "").trim().slice(0, 120) || null };
+      const result = trader
+        ? await admin.from("traders").update(values).eq("id", user.id).select("id,shop_name,phone,market,free_left,pro_left,tickets,is_paid").single()
+        : await admin.from("traders").insert({ id: user.id, ...values }).select("id,shop_name,phone,market,free_left,pro_left,tickets,is_paid").single();
+      if (result.error || !result.data) return fail("shop_save_failed", 500);
+      return json({ ok: true, data: { profile: result.data } }, trader ? 200 : 201);
+    }
+
+    if (action === "get_profile") {
+      if (!trader) return json({ ok: true, data: { profile: null } });
+      const { data: agent } = await admin.from("agents").select("code,name").eq("user_id", user.id).maybeSingle();
+      return json({ ok: true, data: { profile: {
+        id: trader.id, shop_name: trader.shop_name, phone: trader.phone, market: trader.market,
+        free_left: trader.free_left, pro_left: trader.pro_left, tickets: trader.tickets,
+        is_paid: trader.is_paid, agent: agent || null,
+      } } });
+    }
+
     if (!trader) return fail("shop_not_registered", 403);
 
     if (action === "list_products") {
