@@ -220,7 +220,7 @@ Deno.serve(async (req: Request) => {
     const now = new Date();
     const verifyCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 100000).padStart(5,"0");
     const { data: receipt, error } = await admin.from("receipts").insert({
-      trader_id: ctx.businessId, created_by: user.id, source_channel: String(body.source_channel || "touch"),
+      trader_id: ctx.businessId, created_by: user.id, source_channel: "touch",
       record_integrity_status: "server_received", payment_evidence: "staff_reported", server_received_at: now.toISOString(),
       doc_no: docNo, kind, customer: String(body.customer || "").trim().slice(0,120) || null,
       items: cleanItems, total, pay_method: String(body.pay_method || "").slice(0,40) || null,
