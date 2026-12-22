@@ -213,7 +213,7 @@ Deno.serve(async (req: Request) => {
       if (existing) return json({ ok: true, data: { job: existing, duplicate_request: true } });
 
       const { data: receipt, error: receiptError } = await admin.from("receipts")
-        .select("id,doc_no,kind,customer,items,total,pay_method,verify_code,issued_on,issued_at")
+        .select("id,doc_no,kind,customer,items,total,pay_method,details,verify_code,issued_on,issued_at")
         .eq("id", body.receipt_id).eq("trader_id", user.id).maybeSingle();
       if (receiptError) return fail("receipt_lookup_failed", 500);
       if (!receipt) return fail("receipt_not_found", 404);
