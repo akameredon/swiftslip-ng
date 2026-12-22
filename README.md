@@ -90,3 +90,37 @@ All channels share the same Supabase trader profile, product catalogue, receipt 
 - `keypad/index.html` — keypad-first interface.
 
 The API is deployed as the Supabase Edge Function `platform-api`. Print requests are queued and acknowledged by a separate printer bridge; a queued job is not proof of a physical print.
+
+## Trust & Financial Integrity Engine
+
+The Trust API is deployed as `trust-api` (JWT required). Its database foundation is in `supabase/trust-financial-integrity.sql`.
+
+- Staff roles: manager, cashier, auditor and lender. The business owner is the trader account itself; owner rights are not granted through a staff role.
+- Staff and lender access default to **disabled**. Enabling either requires a permanent, verified owner account. Anonymous sessions cannot manage staff.
+- Cashiers can create sales and view only their own sales. Managers can create sales, manage approvals and submit/review controls according to the server role checks. Auditors and lenders are read-only.
+- Completed receipts are append-only. Corrections, refunds, voids and overrides go through a separate maker-checker approval request; the original receipt is not rewritten.
+- Each newly received sale creates a financial event with the authenticated actor, source, amount, receipt reference, server receipt time and a per-business hash-chain link.
+- Payment evidence is explicitly graded: `staff_reported` is not proof of payment. Provider, bank-reconciled and independently reviewed evidence must be added only when supported by matching external evidence.
+- Cash, transfer and card reconciliation is stored separately from sales totals.
+
+### Trust API actions
+
+POST to `/functions/v1/trust-api` with a Supabase access token and JSON body:
+- `trust_status`
+- `set_staff_access` / `set_lender_access`
+- `invite_staff` / `accept_staff_invite` / `set_staff_status`
+- `create_receipt` / `list_receipts`
+- `request_approval` / `decide_approval`
+- `submit_reconciliation` / `review_reconciliation`
+- `list_events`
+
+The API is a backend foundation; it does not yet add a staff-management screen to the Touch UI. Keep staff access disabled until the owner has protected the account and the full UI/device acceptance tests are complete.
+
+### Evidence limitations and launch gates
+
+- Existing receipts are marked `legacy_unverified` and `legacy_unknown`; their historical creator/payment cannot be proven retroactively.
+- A `server_received` receipt means the server received and structurally validated the record. It does not prove cash changed hands.
+- The hash chain is tamper-evident, not tamper-proof against a privileged database operator who can rewrite the entire database. Independent backups and externally stored signed checkpoints are still required.
+- Refund/void approvals are recorded as decisions; they do not automatically send money or erase/alter a receipt.
+- Staff roles are not a substitute for permanent owner account recovery. Protect the existing anonymous owner account before any staff invitations.
+- Supabase security advisors still report legacy anonymous-user access policies, eight existing user-callable security-definer RPCs, and disabled leaked-password protection. Those legacy functions need a compatibility-aware review; do not revoke them blindly because current Touch flows use them.
