@@ -1,7 +1,50 @@
 
-drop function if exists private.approve_staff_spend(uuid,uuid,uuid);
-create index if not exists staff_spend_expenses_wallet_reviewed_idx
-on public.staff_spend_expenses(wallet_id,reviewed_at) where status='approved';
+-- SwiftSlip NG Staff Spending & Expense Control
+-- This is a controlled allowance and expense-review ledger, not a stored-value wallet.
+create table if not exists public.staff_spend_wallets (
+ id uuid primary key default gen_random_uuid(),
+ business_id uuid not null references public.traders(id) on delete cascade,
+ membership_id uuid not null references public.business_memberships(id) on delete restrict,
+ allocated_budget numeric(14,2) not null check (allocated_budget >= 0),
+ daily_limit numeric(14,2) not null default 0 check (daily_limit >= 0),
+ spent_total numeric(14,2) not null default 0 check (spent_total >= 0),
+ categories text[] not null default '{}',
+ active boolean not null default true,
+ created_by uuid not null references auth.users(id),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ unique (business_id,membership_id),
+ check (spent_total <= allocated_budget)
+);
+create index if not exists staff_spend_wallets_business_active_idx on public.staff_spend_wallets(business_id,active);
+create table if not exists public.staff_spend_expenses (
+ id uuid primary key default gen_random_uuid(),
+ business_id uuid not null references public.traders(id) on delete cascade,
+ wallet_id uuid not null references public.staff_spend_wallets(id) on delete restrict,
+ staff_user_id uuid not null references auth.users(id),
+ amount numeric(14,2) not null check (amount > 0),
+ category text not null check (length(trim(category)) between 2 and 60),
+ merchant text not null check (length(trim(merchant)) between 1 and 120),
+ purpose text not null check (length(trim(purpose)) between 3 and 500),
+ receipt_reference text,
+ evidence_note text,
+ status text not null default 'pending' check (status in ('pending','approved','rejected')),
+ reviewed_by uuid references auth.users(id),
+ reviewed_at timestamptz,
+ review_note text,
+ created_at timestamptz not null default now(),
+ check ((status='pending' and reviewed_by is null and reviewed_at is null) or (status<>'pending' and reviewed_by is not null and reviewed_at is not null)),
+ check (reviewed_by is null or reviewed_by <> staff_user_id)
+);
+create index if not exists staff_spend_expenses_business_status_idx on public.staff_spend_expenses(business_id,status,created_at desc);
+create index if not exists staff_spend_expenses_wallet_date_idx on public.staff_spend_expenses(wallet_id,created_at desc);
+create index if not exists staff_spend_expenses_wallet_reviewed_idx on public.staff_spend_expenses(wallet_id,reviewed_at) where status='approved';
+alter table public.staff_spend_wallets enable row level security;
+alter table public.staff_spend_expenses enable row level security;
+revoke all on public.staff_spend_wallets,public.staff_spend_expenses from anon,authenticated,public;
+comment on table public.staff_spend_wallets is 'Authorised spending allowances only; not a deposit account or stored-value wallet. No funds are held or moved by this table.';
+comment on table public.staff_spend_expenses is 'Staff-reported business expenses requiring independent review; approval records review, not bank payment.';
+
 create or replace function public.approve_staff_spend(p_expense_id uuid,p_business_id uuid,p_reviewer_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare e public.staff_spend_expenses%rowtype; w public.staff_spend_wallets%rowtype; v_today numeric(14,2); v_day_start timestamptz;
