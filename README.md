@@ -53,4 +53,20 @@ Before accepting real customers or payments:
 - Test install, offline receipt creation, reconnect/sync, and service-worker update on real mobile browsers.
 - Replace sample support and partner contacts with verified numbers before enabling those links.
 
+For an existing Supabase project, apply the voucher idempotency migration before deploying the updated webhook:
+
+```sql
+create unique index if not exists vouchers_payment_id_unique
+on public.vouchers(payment_id) where payment_id is not null;
+```
+
+Then redeploy both payment functions:
+
+```sh
+supabase functions deploy paystack-init
+supabase functions deploy paystack-webhook --no-verify-jwt
+```
+
+The webhook now looks up an existing payment after duplicate events and retries the idempotent credit operation, so a temporary database failure does not automatically strand a paid transaction. This behavior still needs test-mode verification against the actual Supabase project and Paystack account.
+
 A GitHub commit alone does not deploy the app or prove that Supabase, Paystack, webhooks, or mobile acceptance tests work. Treat launch as blocked until those checks pass.
