@@ -197,7 +197,7 @@ async function loadApprovals(){
  try{var d=await call("list_approvals",{limit:50});var a=d.approvals||[];
  el("approvals").innerHTML=a.length?a.map(function(x){
  var can=(x.status==="pending"&&x.requested_by!==state.auth.uid);
- var controls=can?'<div class="actions"><button onclick="decideApproval(\\''+x.id+'\\',\\'approved\\')">Approve request</button><button class="danger" onclick="decideApproval(\\''+x.id+'\\',\\'rejected\\')">Reject request</button></div>':"";
+ var controls=can?'<div class="actions"><button onclick="decideApproval(\''+x.id+'\',\'approved\')">Approve request</button><button class="danger" onclick="decideApproval(\''+x.id+'\',\'rejected\')">Reject request</button></div>':"";
  return '<div class="item"><div class="itemhead"><b>'+safe(x.request_type.replace(/_/g," "))+'</b><span class="tag">'+safe(x.status)+'</span></div><div>'+safe(x.reason)+'</div><div class="muted">'+(x.amount==null?"":money(x.amount)+" · ") +new Date(x.created_at).toLocaleString()+'</div>'+controls+'</div>';
  }).join(""):'<p class="muted">No approval requests.</p>';
  }catch(e){el("approvals").innerHTML='<p class="muted">'+safe(e.message)+'</p>'}
