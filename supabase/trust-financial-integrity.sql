@@ -150,7 +150,7 @@ using (
 );
 drop policy if exists business_security_settings_read_owner on public.business_security_settings;
 create policy business_security_settings_read_owner on public.business_security_settings for select to authenticated
-using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and business_id=(select auth.uid()));
+using (coalesce((select (auth.jwt()->>'is_anonymous')::boolean),true)=false and (business_id=(select auth.uid()) or exists(select 1 from public.business_memberships m where m.business_id=business_security_settings.business_id and m.user_id=(select auth.uid()) and m.status='active')));
 
 revoke all on public.business_memberships,public.business_event_heads,public.business_events,public.approval_requests,public.cash_reconciliations,public.business_security_settings from anon,authenticated;
 grant select on public.business_memberships,public.business_events,public.approval_requests,public.cash_reconciliations,public.business_security_settings to authenticated;
